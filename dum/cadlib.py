@@ -22,8 +22,8 @@ LAYERS = [
     ("POPIS", (0, 0, 0), 13, "CONTINUOUS"),
     ("MISTNOSTI", (0, 0, 0), 13, "CONTINUOUS"),
     ("PLYN", (205, 140, 0), 50, "GAS_LINE"),
-    ("TOPENI_PRIVOD", (220, 0, 0), 35, "T1_LINE"),
-    ("TOPENI_ZPATECKA", (0, 70, 220), 35, "T2_LINE"),
+    ("TOPENI_PRIVOD", (220, 0, 0), 35, "CONTINUOUS"),
+    ("TOPENI_ZPATECKA", (0, 70, 220), 35, "DASHED_MM"),
     ("RADIATORY", (170, 0, 110), 25, "CONTINUOUS"),
     ("ARMATURY", (0, 120, 0), 25, "CONTINUOUS"),
     ("ARMATURY_PLYN", (205, 140, 0), 25, "CONTINUOUS"),
@@ -47,11 +47,10 @@ def new_doc():
         doc.styles.new(FONT, dxfattribs={"font": "arial.ttf"})
     if FONT not in doc.styles:
         doc.styles.new(FONT, dxfattribs={"font": "arial.ttf"})
-    # potrubí se značkou v čáře (—GAS—, —T1—, —T2—); text v mm na papíře
+    # plyn se značkou v čáře (—GAS—); topení: přívod plná čára, zpátečka čárkovaná; text v mm na papíře
     for nm, txt, h, gap, desc in (("GAS_LINE", "GAS", 2.0, 6.5, "Plyn ---- GAS ----"),
                                   ("GAS_PE_LINE", "GAS PE", 2.0, 11.0, "Plyn zemni PE ---- GAS PE ----"),
-                                  ("T1_LINE", "T1", 1.6, 5.0, "Topeni privod ---- T1 ----"),
-                                  ("T2_LINE", "T2", 1.6, 5.0, "Topeni zpatecka ---- T2 ----")):
+                                  ):
         doc.linetypes.add(nm, pattern=f'A,12,-3,["{txt}",{FONT},S={h},R=0.0,X=-0.1,Y={-h / 2}],-{gap}',
                           description=desc, length=15 + gap)
     doc.linetypes.add("DASHDOT_MM", pattern=[18, 12, -3, 0, -3], description="DASHDOT mm")
