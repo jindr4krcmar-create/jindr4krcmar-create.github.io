@@ -32,6 +32,7 @@ LAYERS = [
     ("REZ_VYPLN", (90, 90, 90), 13, "CONTINUOUS"),
     ("LEGENDA", (0, 0, 0), 18, "CONTINUOUS"),
     ("RAMECEK", (0, 0, 0), 35, "CONTINUOUS"),
+    ("POZEMEK", (130, 70, 0), 25, "DASHDOT"),
     ("VPORT", (128, 128, 128), 5, "CONTINUOUS"),
 ]
 
@@ -170,6 +171,9 @@ def make_blocks(doc):
     b.add_lwpolyline([(80, 80), (1620, 80), (1620, 670), (80, 670)], close=True)
     b.add_circle((1500, 375), 30); b.add_circle((1500, 375), 12)
 
+    b = B("PRECHOD")                              # přechodka PE / ocel
+    b.add_lwpolyline([(-75, -75), (75, -75), (75, 75), (-75, 75)], close=True)
+    b.add_line((0, -75), (0, 75))
     b = B("SEVER")
     b.add_circle((0, 0), 400)
     b.add_lwpolyline([(0, 330), (-130, -300), (0, -170), (130, -300)], close=True)
