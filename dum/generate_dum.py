@@ -259,6 +259,30 @@ def valve(sh, name, pt, ang, layer="ARMATURY", scale=1.0):
 
 RADS = []   # (č., místnost, délka mm) pro výpis otopných těles
 
+RAD_VYROBCE = "AIRFEL"      # dle ruční skici; změnit zde
+RAD_H, RAD_D = 300, 100     # výška a hloubka OT typ 22 [mm]
+
+# kód, blok, vrstva, název, výrobce (návrh), rozměr š × h × v [mm]
+FIX = [
+    ("Z1", "WC", "SANITA", "WC kombi, vodorovný odpad", "JIKA", "380 × 670 × 780"),
+    ("Z2", "UMYV", "SANITA", "Umyvadlo 600 s baterií", "JIKA", "600 × 450 × 850"),
+    ("Z3", "SPRCHA", "SANITA", "Sprchový kout čtvercový s vaničkou", "RAVAK", "900 × 900 × 1950"),
+    ("Z4", "VANA", "SANITA", "Vana akrylátová obdélníková", "RAVAK", "1700 × 750 × 440"),
+    ("Z5", "PRACKA", "SANITA", "Pračka předem plněná", "BOSCH", "600 × 600 × 850"),
+    ("Z6", "DREZ", "SANITA", "Dřez dvoudřezový ve skříňce 800", "FRANKE", "800 × 600 × 900"),
+    ("Z7", "SPORAK", "SANITA", "Plynový sporák, 4 hořáky", "MORA", "600 × 600 × 850"),
+    ("Z8", "LEDNICE", "SANITA", "Lednice s mrazničkou", "BOSCH", "600 × 650 × 1850"),
+    ("Z9", "KOTEL", "ARMATURY", "Kondenz. plynový kotel nástěnný, do 24 kW", "VAILLANT", "400 × 300 × 700 *"),
+]
+FIX_MISTO = {"Z1": "1.03, 2.03", "Z2": "1.03, 2.03 (2×)", "Z3": "1.03, 2.03", "Z4": "2.03", "Z5": "1.03",
+             "Z6": "1.06", "Z7": "1.06", "Z8": "1.06", "Z9": "1.04"}
+
+
+def ztag(sh, code, x, y):
+    label(sh, code, x, y, 85, 0, "SANITA")
+
+
+
 
 def radiator(sh, wall, face, pos, length, supply, ret, kind="RAD", room=""):
     """Radiátor u zdi + napojení: přívod na menším konci (TRV), zpátečka na větším (REG), odvzdušnění."""
@@ -325,7 +349,9 @@ def floor1(sh):
     sh.insert("DREZ", *wall_pt("E", 10.6, 6.4, 0), "SANITA", rot=WALL_ROT["E"])
     furn(sh, 10.0, 6.8, 10.6, 7.4, None)
     table_chairs(sh, 6.3, 7.55, 8.1, 8.45, nx=3)
-    label(sh, "sporák", 9.1, 5.85, 70)
+    ztag(sh, "Z7", 9.1, 5.85); ztag(sh, "Z8", 7.9, 5.8); ztag(sh, "Z6", 9.75, 6.4)
+    ztag(sh, "Z1", 8.45, 2.15); ztag(sh, "Z2", 8.45, 0.62); ztag(sh, "Z5", 10.2, 1.22); ztag(sh, "Z3", 9.95, 2.075)
+    ztag(sh, "Z9", 10.0, 3.58)
 
     # --- tech. místnost: rozdělovač, kotel, EN
     rz = (8.0, 3.0)
@@ -437,6 +463,8 @@ def floor2(sh):
     sh.insert("SPRCHA", 9.7, 0.4, "SANITA")
     sh.insert("UMYV", *wall_pt("S", 0.4, 8.6, 0), "SANITA", rot=0, sx=0.9)
     sh.insert("UMYV", *wall_pt("S", 0.4, 9.2, 0), "SANITA", rot=0, sx=0.9)
+    ztag(sh, "Z1", 8.1, 2.05); ztag(sh, "Z2", 8.6, 1.0); ztag(sh, "Z2", 9.2, 1.0)
+    ztag(sh, "Z4", 9.7, 2.15); ztag(sh, "Z3", 9.95, 0.85)
 
     # --- topení 2.NP
     RIS_P = (7.6, 4.55)
@@ -703,7 +731,7 @@ def rooms_table(P, x0, ytop, w, data1, data2):
 def armatury_table(P, x0, ytop, w, counts):
     P.text("LEGENDA ZNAČEK A VÝPIS ARMATUR", x0 + 1, ytop - 4, 3.8)
     y = ytop - 9
-    rh = 7.2
+    rh = 6.3
     cols = [x0, x0 + 24, x0 + w - 36, x0 + w - 12, x0 + w]
     P.rect(cols[0], y - 6, cols[-1], y, lw=25)
     for i, h in enumerate(("symbol", "název / popis", "DN, typ", "ks")):
@@ -756,26 +784,49 @@ def notes_block(P, x0, ytop):
 
 def rad_table(P, x0, ytop, w):
     P.text("VÝPIS OTOPNÝCH TĚLES", x0 + 1, ytop - 3, 3.4)
-    P.text("Všechna OT jsou stejného typu. Sestava OT: otopné těleso AIRFEL VK 22-300-L,", x0 + 1, ytop - 9, 1.95)
-    P.text("termostatická hlavice, připojovací šroubení, mechanické odvzdušnění (ventil).", x0 + 1, ytop - 13, 1.95)
-    y = ytop - 16
-    rh = 4.4
-    cols = [x0, x0 + 14, x0 + 78, x0 + 150, x0 + w]
+    P.text(f"Všechna OT jsou stejného typu – deskové OT {RAD_VYROBCE} VK 22-{RAD_H}-L (výrobce dle skici, ověřit).", x0 + 1, ytop - 8.5, 1.95)
+    P.text("Sestava OT: těleso, termostatická hlavice, připojovací šroubení, mechanické odvzdušnění (ventil).", x0 + 1, ytop - 12, 1.95)
+    y = ytop - 14.5
+    rh = 3.9
+    cols = [x0, x0 + 12, x0 + 70, x0 + 125, x0 + w]
     names = {r[0]: r[1] for r in ROOMS_1 + ROOMS_2}
     P.rect(cols[0], y - rh, cols[-1], y, lw=25)
-    for i, h in enumerate(("č.", "místnost", "typ", "L [mm]")):
-        P.text(h, cols[i] + 1.2, y - rh / 2, 2.0)
+    for i, h in enumerate(("č.", "místnost", "výrobce / typ", "výška × délka × hloubka [mm]")):
+        P.text(h, cols[i] + 1.2, y - rh / 2, 1.9)
     y -= rh
+    y0 = y
     for n, room, L in RADS:
         P.rect(cols[0], y - rh, cols[-1], y, lw=9)
-        P.text(f"OT{n}", cols[0] + 1.2, y - rh / 2, 2.0)
-        P.text(f"{room} {names.get(room, '')}", cols[1] + 1.2, y - rh / 2, 1.9)
-        P.text(f"AIRFEL VK 22-300-{L}", cols[2] + 1.2, y - rh / 2, 2.0)
-        P.text(str(L), cols[4] - 1.5, y - rh / 2, 2.0, TA.MIDDLE_RIGHT)
+        P.text(f"OT{n}", cols[0] + 1.2, y - rh / 2, 1.9)
+        P.text(f"{room} {names.get(room, '')}", cols[1] + 1.2, y - rh / 2, 1.8)
+        P.text(f"{RAD_VYROBCE} VK 22-{RAD_H}-{L}", cols[2] + 1.2, y - rh / 2, 1.9)
+        P.text(f"{RAD_H} × {L} × {RAD_D}", cols[3] + 1.2, y - rh / 2, 1.9)
         y -= rh
     for c in cols[1:4]:
-        P.line((c, ytop - 16), (c, y), lw=9)
+        P.line((c, y0 + rh), (c, y), lw=9)
     return y
+
+
+def fix_table(P, x0, ytop, w, counts):
+    P.text("VÝPIS ZAŘIZOVACÍCH PŘEDMĚTŮ", x0 + 1, ytop - 3, 3.4)
+    y = ytop - 5.5
+    rh = 3.9
+    cols = [x0, x0 + 9, x0 + 70, x0 + 90, x0 + 125, x0 + w - 9, x0 + w]
+    P.rect(cols[0], y - rh, cols[-1], y, lw=25)
+    for i, h in enumerate(("č.", "název", "výrobce *", "š × h × v [mm]", "místnost", "ks")):
+        P.text(h, cols[i] + 1.2, y - rh / 2, 1.9)
+    y -= rh
+    y0 = y
+    for code, blk, lay, nm, vyr, dim in FIX:
+        P.rect(cols[0], y - rh, cols[-1], y, lw=9)
+        for i, t in enumerate((code, nm, vyr, dim, FIX_MISTO[code], str(counts.get((blk, lay), 0)))):
+            P.text(t, cols[i] + 1.2, y - rh / 2, 1.8)
+        y -= rh
+    for c in cols[1:-1]:
+        P.line((c, y0 + rh), (c, y), lw=9)
+    P.text("* výrobci jsou návrh k upřesnění investorem; rozměry odpovídají symbolům ve výkrese (kotel dle zvoleného typu).",
+           x0 + 1, y - 2.6, 1.7)
+    return y - 4
 
 
 def title_block(P, x0, y0, x1, y1):
@@ -920,7 +971,8 @@ def main():
     y = rooms_table(P, rx, 577, rw, data1, data2)
     y = armatury_table(P, rx, y, rw, counts)
     y = notes_block(P, rx, y - 3)
-    rad_table(P, rx, y - 2, rw)
+    y = rad_table(P, rx, y - 2, rw)
+    fix_table(P, rx, y - 3, rw, counts)
     title_block(P, rx, 14, rx + rw, 74)
 
     doc.layouts.delete("Layout1")
