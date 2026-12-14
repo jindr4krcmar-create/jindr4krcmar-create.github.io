@@ -39,7 +39,7 @@ LAYERS = [
 def new_doc():
     doc = ezdxf.new("R2010", setup=True)
     doc.units = ezdxf.units.MM
-    # typy čar jsou definované v mm na papíře; LTSCALE = měřítko 1:50, PSLTSCALE=0 → stejně v modelu i ve výřezech
+    # typy čar jsou definované v mm na papíře; LTSCALE = měřítko 1:50, PSLTSCALE=0  ->  stejně v modelu i ve výřezech
     doc.header["$LTSCALE"] = 50.0
     doc.header["$PSLTSCALE"] = 0
     doc.header["$LWDISPLAY"] = 1
