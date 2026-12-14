@@ -7,7 +7,7 @@ import os
 import ezdxf
 from ezdxf.enums import TextEntityAlignment as TA
 from shapely.geometry import LineString, Point, box
-from shapely.ops import unary_union, nearest_points
+from shapely.ops import unary_union, nearest_points, substring
 
 from cadlib import *
 
@@ -222,13 +222,24 @@ def seg_at(points, dist):
     return (p.x, p.y), ang
 
 
-def draw_pair(sh, points, d=D):
+def draw_pair(sh, points, d=D, last=None):
+    """Přívod+zpátečka. last=(stěna, líc, pozice, délka) posledního radiátoru: každá trubka
+    se zkrátí a končí přesně u své přípojky (nepokračuje dál)."""
     ls = LineString(points)
     out = []
-    for sgn, lay in ((+1, "TOPENI_PRIVOD"), (-1, "TOPENI_ZPATECKA")):
+    for sgn, lay, which in ((+1, "TOPENI_PRIVOD", "S"), (-1, "TOPENI_ZPATECKA", "R")):
         oc = ls.offset_curve(sgn * d, join_style=2)
         geoms = [oc] if oc.geom_type == "LineString" else list(oc.geoms)
         for g in geoms:
+            if last:
+                wall, face, pos, length = last
+                a = pos - length / 2 - 0.1 if which == "S" else pos + length / 2 + 0.1
+                m = Point(wall_pt(wall, face, a, 0.05))
+                if Point(g.coords[0]).distance(Point(points[0])) > Point(g.coords[-1]).distance(Point(points[0])):
+                    g = LineString(list(g.coords)[::-1])        # směr jako u trasy
+                g = substring(g, 0, g.project(m))
+                if g.length < 0.02:                              # přípojka leží před začátkem větve
+                    continue
             sh.poly(list(g.coords), lay, False)
         out.append(oc)
     return out
@@ -345,8 +356,8 @@ def floor1(sh):
     C = [(7.7, 3.0), (7.15, 3.0), (7.15, 0.95), (1.1, 0.95)]
     CB = [(7.85, 2.95), (7.85, 1.6)]
     RIS = [(7.6, 3.05), (7.6, 4.55)]
-    sA = draw_pair(sh, A); sA2 = draw_pair(sh, A2); sB = draw_pair(sh, B); sC = draw_pair(sh, C)
-    sCB = draw_pair(sh, CB); sR = draw_pair(sh, RIS)
+    sA = draw_pair(sh, A, last=("N", 9.6, 9.2, 0.8)); sA2 = draw_pair(sh, A2, last=("N", 9.6, 7.7, 1.0)); sB = draw_pair(sh, B, last=("N", 9.6, 1.9, 1.0)); sC = draw_pair(sh, C, last=("S", 0.4, 1.9, 1.2))
+    sCB = draw_pair(sh, CB, last=("W", 7.525, 2.05, 0.6)); sR = draw_pair(sh, RIS)
     radiator(sh, "N", 9.6, 9.2, 0.8, *[LineString(A).offset_curve(D, join_style=2), LineString(A).offset_curve(-D, join_style=2)], room="1.06")
     radiator(sh, "N", 9.6, 7.7, 1.0, LineString(A2).offset_curve(D, join_style=2), LineString(A2).offset_curve(-D, join_style=2), room="1.06")
     radiator(sh, "N", 9.6, 1.9, 1.0, LineString(B).offset_curve(D, join_style=2), LineString(B).offset_curve(-D, join_style=2), room="1.05")
@@ -433,8 +444,9 @@ def floor2(sh):
     U2 = [RIS_P, (7.85, 4.55), (7.85, 1.6)]
     U3 = [RIS_P, (7.6, 9.35), (9.9, 9.35)]
     U4 = [(7.6, 9.35), (1.2, 9.35)]
-    for pts in (U1, U2, U3, U4):
-        draw_pair(sh, pts)
+    for pts, lst in ((U1, ("S", 0.4, 1.9, 1.2)), (U2, ("W", 7.525, 2.05, 0.6)),
+                     (U3, ("N", 9.6, 9.2, 0.8)), (U4, ("N", 9.6, 1.9, 1.0))):
+        draw_pair(sh, pts, last=lst)
 
     def off(pts):
         return LineString(pts).offset_curve(D, join_style=2), LineString(pts).offset_curve(-D, join_style=2)
