@@ -63,7 +63,7 @@ OPEN_2 = [
 ROOMS_1 = [
     ("1.01", "Hala se schodištěm", (3.8, 7.4, 0.2, 4.8), (P, N, E, N), "keramická dlažba", (6.65, 2.3)),
     ("1.02", "Ložnice 4 (host / pracovna)", (0.2, 3.8, 0.2, 4.8), (E, P, E, N), "laminátová plovoucí", (2.1, 1.85)),
-    ("1.03", "Koupelna 1 s WC", (7.4, 10.8, 0.2, 2.6), (N, E, E, P), "keramická dlažba", (9.0, 1.45)),
+    ("1.03", "Koupelna 1 s WC", (7.4, 10.8, 0.2, 2.6), (N, E, E, P), "keramická dlažba", (9.45, 1.2)),
     ("1.04", "Technická místnost (kotel)", (7.4, 10.8, 2.6, 4.8), (N, E, P, N), "keramická dlažba", (8.45, 3.85)),
     ("1.05", "Obývací pokoj", (0.2, 5.4, 4.8, 9.8), (E, N, N, E), "dřevěná podlaha", (3.95, 6.45)),
     ("1.06", "Kuchyň s jídelnou", (5.4, 10.8, 4.8, 9.8), (N, E, N, E), "keramická dlažba", (9.0, 8.5)),
@@ -71,7 +71,7 @@ ROOMS_1 = [
 ROOMS_2 = [
     ("2.01", "Chodba a schodiště", (3.8, 7.4, 0.2, 4.8), (P, N, E, N), "dřevěná podlaha", (6.65, 2.3)),
     ("2.02", "Dětský pokoj 1", (0.2, 3.8, 0.2, 4.8), (E, P, E, N), "dřevěná podlaha", (2.0, 2.1)),
-    ("2.03", "Koupelna 2 s WC", (7.4, 10.8, 0.2, 2.6), (N, E, E, P), "keramická dlažba", (9.0, 1.45)),
+    ("2.03", "Koupelna 2 s WC", (7.4, 10.8, 0.2, 2.6), (N, E, E, P), "keramická dlažba", (9.45, 1.2)),
     ("2.04", "Šatna", (7.4, 10.8, 2.6, 4.8), (N, E, P, N), "dřevěná podlaha", (9.1, 3.7)),
     ("2.05", "Dětský pokoj 2", (7.4, 10.8, 4.8, 9.8), (P, E, N, E), "dřevěná podlaha", (9.1, 7.3)),
     ("2.06", "Ložnice rodičů", (0.2, 5.4, 4.8, 9.8), (E, N, N, E), "dřevěná podlaha", (2.9, 7.0)),
@@ -128,7 +128,7 @@ def draw_openings(sh, openings):
                     door_leaf(sh, ax, c, hinge_a, free_a, w / 2, +1)
         elif kind == "open":
             for n in (-t / 2, t / 2):
-                sh.line(wp(ax, c, a0, n), wp(ax, c, a1, n), "DVERE", 13, "DASHED")
+                sh.line(wp(ax, c, a0, n), wp(ax, c, a1, n), "DVERE", 13, "DASHED_MM")
         elif kind == "door":
             hinge, side = o[6], o[7]
             ha, fa = (a0, a1) if hinge == "lo" else (a1, a0)
@@ -160,10 +160,10 @@ def stairs(sh, upper):
     lay_a = "SCHODY"
     for k in range(9):
         y = y0 + TREAD * k
-        sh.line((xa0, y), (xa1, y), lay_a, 18, "DASHED" if upper else None)
+        sh.line((xa0, y), (xa1, y), lay_a, 18, "DASHED_MM" if upper else None)
         sh.line((xb0, y), (xb1, y), lay_a, 18, None)
-    sh.line((xa0, y0), (xa0, ytop + 1.0), lay_a, 25, "DASHED" if upper else None)
-    sh.line((xa1, y0), (xa1, ytop), lay_a, 25, "DASHED" if upper else None)
+    sh.line((xa0, y0), (xa0, ytop + 1.0), lay_a, 25, "DASHED_MM" if upper else None)
+    sh.line((xa1, y0), (xa1, ytop), lay_a, 25, "DASHED_MM" if upper else None)
     sh.line((xb0, y0), (xb0, ytop), lay_a, 25)
     sh.line((xb1, y0), (xb1, ytop + 1.0), lay_a, 25)
     sh.line((xa0, ytop + 1.0), (xb1, ytop + 1.0), lay_a, 25)
@@ -262,29 +262,46 @@ RADS = []   # (č., místnost, délka mm) pro výpis otopných těles
 RAD_VYROBCE = "AIRFEL"      # dle ruční skici; změnit zde
 RAD_H, RAD_D = 300, 100     # výška a hloubka OT typ 22 [mm]
 
-# kód, blok, vrstva, název, výrobce (návrh), rozměr š × h × v [mm]
-FIX = [
-    ("Z1", "WC", "SANITA", "WC kombi, vodorovný odpad", "JIKA", "380 × 670 × 780"),
-    ("Z2", "UMYV", "SANITA", "Umyvadlo 600 s baterií", "JIKA", "600 × 450 × 850"),
-    ("Z3", "SPRCHA", "SANITA", "Sprchový kout čtvercový s vaničkou", "RAVAK", "900 × 900 × 1950"),
-    ("Z4", "VANA", "SANITA", "Vana akrylátová obdélníková", "RAVAK", "1700 × 750 × 440"),
-    ("Z5", "PRACKA", "SANITA", "Pračka předem plněná", "BOSCH", "600 × 600 × 850"),
-    ("Z6", "DREZ", "SANITA", "Dřez dvoudřezový ve skříňce 800", "FRANKE", "800 × 600 × 900"),
-    ("Z7", "SPORAK", "SANITA", "Plynový sporák, 4 hořáky", "MORA", "600 × 600 × 850"),
-    ("Z8", "LEDNICE", "SANITA", "Lednice s mrazničkou", "BOSCH", "600 × 650 × 1850"),
-    ("Z9", "KOTEL", "ARMATURY", "Kondenz. plynový kotel nástěnný, do 24 kW", "VAILLANT", "400 × 300 × 700 *"),
-]
-FIX_MISTO = {"Z1": "1.03, 2.03", "Z2": "1.03, 2.03 (2×)", "Z3": "1.03, 2.03", "Z4": "2.03", "Z5": "1.03",
-             "Z6": "1.06", "Z7": "1.06", "Z8": "1.06", "Z9": "1.04"}
+# popisky u předmětů: (název, výrobce – návrh, š×h×v v mm)
+FIXL = {
+    "WC": ("WC kombi", "JIKA", "380×670×780"),
+    "UMYV": ("Umyvadlo 600", "JIKA", "600×450×850"),
+    "SPRCHA": ("Sprchový kout", "RAVAK", "900×900×1950"),
+    "VANA": ("Vana akrylátová", "RAVAK", "1700×750×440"),
+    "PRACKA": ("Pračka", "BOSCH", "600×600×850"),
+    "DREZ": ("Dřez dvoudřezový", "FRANKE", "800×600×900"),
+    "SPORAK": ("Plynový sporák", "MORA", "600×600×850"),
+    "LEDNICE": ("Lednice s mraz.", "BOSCH", "600×650×1850"),
+    "KOTEL": ("Plynový kotel kond.", "VAILLANT, do 24 kW", "400×300×700"),
+}
 
 
-def ztag(sh, code, x, y):
-    label(sh, code, x, y, 85, 0, "SANITA")
+def callout(sh, blk, x, y, align=TA.MIDDLE_LEFT, lead=None, layer="SANITA", lines=None):
+    """Popisek předmětu: 3 řádky (název / výrobce / rozměry) od bodu x,y dolů; lead = lomená čára od předmětu k textu."""
+    for i, t in enumerate(lines or FIXL[blk]):
+        sh.text(t, x, y - i * 0.105, 70, layer, align)
+    if lead:
+        sh.poly(lead, layer, False)
+        sh.circle(lead[0], 0.025, layer)
+
+
+def rad_label(sh, wall, face, pos, length, n, dx=0.0):
+    """Popisek OT mezi tělesem a potrubím: číslo + výrobce / typ / rozměry."""
+    L = round(length * 1000)
+    lines = (f"OT{n} – {RAD_VYROBCE}", f"VK 22-{RAD_H}-{L}", f"{RAD_H}×{L}×{RAD_D}")
+    for i, t in enumerate(lines):
+        if wall == "S":
+            x, y, rot = pos + dx, face + 0.40 - i * 0.105, 0
+        elif wall == "N":
+            x, y, rot = pos + dx, face - 0.40 - i * 0.105, 0
+        else:                                   # W: u ložnice/obýváku mezi OT a stoupačkou, u koupelen za potrubím
+            x, y, rot = face + (0.17 if face < 1 else 0.47) + i * 0.105, pos, 90
+        sh.text(t, x, y, 70, "RADIATORY", TA.MIDDLE_CENTER, rot)
 
 
 
 
-def radiator(sh, wall, face, pos, length, supply, ret, kind="RAD", room=""):
+def radiator(sh, wall, face, pos, length, supply, ret, kind="RAD", room="", ldx=0.0):
     """Radiátor u zdi + napojení: přívod na menším konci (TRV), zpátečka na větším (REG), odvzdušnění."""
     sh.insert(kind, *wall_pt(wall, face, pos, 0), "RADIATORY", rot=WALL_ROT[wall], sx=length, sy=1)
     a0, a1 = pos - length / 2, pos + length / 2
@@ -299,8 +316,7 @@ def radiator(sh, wall, face, pos, length, supply, ret, kind="RAD", room=""):
         valve(sh, vname, vp_, vrot)
     valve(sh, "ODV", wall_pt(wall, face, a0 + 0.07, 0.05), 0)
     RADS.append((len(RADS) + 1, room, round(length * 1000)))
-    tx, ty = wall_pt(wall, face, pos, 0.3)
-    sh.text(f"OT{len(RADS)}", tx, ty, 100, "RADIATORY", rot=0 if wall in "SN" else 90)
+    rad_label(sh, wall, face, pos, length, len(RADS), ldx)
 
 
 def gas_pipe(sh, pts, dn=None):
@@ -349,9 +365,15 @@ def floor1(sh):
     sh.insert("DREZ", *wall_pt("E", 10.6, 6.4, 0), "SANITA", rot=WALL_ROT["E"])
     furn(sh, 10.0, 6.8, 10.6, 7.4, None)
     table_chairs(sh, 6.3, 7.55, 8.1, 8.45, nx=3)
-    ztag(sh, "Z7", 9.1, 5.85); ztag(sh, "Z8", 7.9, 5.8); ztag(sh, "Z6", 9.75, 6.4)
-    ztag(sh, "Z1", 8.45, 2.15); ztag(sh, "Z2", 8.45, 0.62); ztag(sh, "Z5", 10.2, 1.22); ztag(sh, "Z3", 9.95, 2.075)
-    ztag(sh, "Z9", 10.0, 3.58)
+    C = TA.MIDDLE_CENTER; R = TA.MIDDLE_RIGHT
+    callout(sh, "DREZ", 9.9, 6.55, R)
+    callout(sh, "SPORAK", 9.1, 6.0, C)
+    callout(sh, "LEDNICE", 8.05, 6.0, R)
+    callout(sh, "KOTEL", 11.3, 3.55, lead=[(10.55, 3.5), (11.25, 3.5)])
+    callout(sh, "SPRCHA", 11.3, 2.45, lead=[(10.5, 2.35), (11.25, 2.35)])
+    callout(sh, "WC", 8.3, 1.62, lead=[(8.85, 2.0), (8.55, 1.68)])
+    callout(sh, "UMYV", 8.9, -0.25, C, lead=[(8.9, 0.5), (8.9, -0.17)])
+    callout(sh, "PRACKA", 10.2, -0.25, C, lead=[(10.2, 0.5), (10.2, -0.17)])
 
     # --- tech. místnost: rozdělovač, kotel, EN
     rz = (8.0, 3.0)
@@ -385,7 +407,7 @@ def floor1(sh):
     sA = draw_pair(sh, A, last=("N", 9.6, 9.2, 0.8)); sA2 = draw_pair(sh, A2, last=("N", 9.6, 7.7, 1.0)); sB = draw_pair(sh, B, last=("N", 9.6, 1.9, 1.0)); sC = draw_pair(sh, C, last=("S", 0.4, 1.9, 1.2))
     sCB = draw_pair(sh, CB, last=("W", 7.525, 2.05, 0.6)); sR = draw_pair(sh, RIS)
     radiator(sh, "N", 9.6, 9.2, 0.8, *[LineString(A).offset_curve(D, join_style=2), LineString(A).offset_curve(-D, join_style=2)], room="1.06")
-    radiator(sh, "N", 9.6, 7.7, 1.0, LineString(A2).offset_curve(D, join_style=2), LineString(A2).offset_curve(-D, join_style=2), room="1.06")
+    radiator(sh, "N", 9.6, 7.7, 1.0, LineString(A2).offset_curve(D, join_style=2), LineString(A2).offset_curve(-D, join_style=2), room="1.06", ldx=-0.15)
     radiator(sh, "N", 9.6, 1.9, 1.0, LineString(B).offset_curve(D, join_style=2), LineString(B).offset_curve(-D, join_style=2), room="1.05")
     radiator(sh, "W", 0.4, 6.9, 1.0, LineString(B).offset_curve(D, join_style=2), LineString(B).offset_curve(-D, join_style=2), room="1.05")
     radiator(sh, "S", 0.4, 5.9, 0.8, LineString(C).offset_curve(D, join_style=2), LineString(C).offset_curve(-D, join_style=2), room="1.01")
@@ -408,19 +430,19 @@ def floor1(sh):
     sh.rect(PX - 1.5, py - 0.2, PX, py + 0.2, "PLYN", 35)          # pilíř 1500 x 400 (x 600 výška)
     label(sh, "plynový pilíř 1500×400×600", PX - 0.75, py + 0.42, 85, 0, "PLYN")
     sh.line((PX + 0.45, py), (PX - 1.5, py), "PLYN", None)          # od ulice přes pilíř
-    sh.line((PX + 0.45, py), (PX, py), "PLYN", None, "DASHED")
+    sh.line((PX + 0.45, py), (PX, py), "PLYN", None, "GAS_PE_LINE")
     label(sh, "z ulice (STL)", PX + 0.3, 3.0, 85, 90, "PLYN")
     for x, blk, sc, txt in ((13.85, "KK", 1.0, "KK 32"), (13.55, "FILTR", 1.0, "filtr plynu"),
                             (13.2, "REGPLYN", 1.0, "regulátor tlaku plynu"), (12.85, "PLYNOMER", 0.8, "plynoměr G4"),
                             (12.6, "KK", 1.0, "KK 25 = HUP")):
         sh.insert(blk, x, py, "ARMATURY_PLYN", rot=0, sx=sc, sy=sc)
         label(sh, txt, x, py - 0.32, 85, 90, "PLYN", TA.MIDDLE_RIGHT)
-    sh.line((PX - 1.5, py), (11.1, py), "PLYN", None, "DASHED")      # zemní HDPE 25, hl. 0,8 m
+    sh.line((PX - 1.5, py), (11.1, py), "PLYN", None, "GAS_PE_LINE")      # zemní HDPE 25, hl. 0,8 m
     label(sh, "HDPE 25 (zemní, hl. 0,8 m)", 11.8, py + 0.17, 80, 0, "PLYN")
     sh.insert("PRECHOD", 11.1, py, "ARMATURY_PLYN")
     label(sh, "PE/ocel", 11.1, py - 0.2, 75, 90, "PLYN", TA.MIDDLE_RIGHT)
     for dy in (-0.07, 0.07):                                          # chránička ve zdi
-        sh.line((11.0, py + dy), (10.6, py + dy), "PLYN", 13)
+        sh.line((11.0, py + dy), (10.6, py + dy), "PLYN", 13, "CONTINUOUS")
     G1 = [(11.0, py), (9.1, py)]
     gas_pipe(sh, G1)
     sh.insert("KK", 10.3, py, "ARMATURY_PLYN", rot=0)
@@ -437,7 +459,6 @@ def floor1(sh):
 
     # --- popisy
     dims_plan(sh)
-    section_mark(sh)
     room_labels(sh, ROOMS_1, 1)
 
 
@@ -463,8 +484,12 @@ def floor2(sh):
     sh.insert("SPRCHA", 9.7, 0.4, "SANITA")
     sh.insert("UMYV", *wall_pt("S", 0.4, 8.6, 0), "SANITA", rot=0, sx=0.9)
     sh.insert("UMYV", *wall_pt("S", 0.4, 9.2, 0), "SANITA", rot=0, sx=0.9)
-    ztag(sh, "Z1", 8.1, 2.05); ztag(sh, "Z2", 8.6, 1.0); ztag(sh, "Z2", 9.2, 1.0)
-    ztag(sh, "Z4", 9.7, 2.15); ztag(sh, "Z3", 9.95, 0.85)
+    C = TA.MIDDLE_CENTER
+    callout(sh, "WC", 8.3, 1.62, lead=[(8.5, 1.9), (8.45, 1.68)])
+    callout(sh, "VANA", 9.7, 2.26, C)
+    callout(sh, "UMYV", 8.9, -0.25, C, lead=[(8.6, 0.5), (8.65, -0.17)])
+    sh.poly([(9.2, 0.5), (9.15, -0.17)], "SANITA", False); sh.circle((9.2, 0.5), 0.025, "SANITA")
+    callout(sh, "SPRCHA", 10.2, -0.25, C, lead=[(10.15, 0.5), (10.15, -0.17)])
 
     # --- topení 2.NP
     RIS_P = (7.6, 4.55)
@@ -495,7 +520,6 @@ def floor2(sh):
             valve(sh, "KK", pt, ang)
 
     dims_plan(sh)
-    section_mark(sh)
     room_labels(sh, ROOMS_2, 2)
 
 
@@ -509,15 +533,6 @@ def dims_plan(sh):
     sh.dim((-1.0, 0), (0.2, 4.8), (0.2, 9.8), 90)
     sh.dim((-1.75, 0), (0.0, 0.0), (0.0, 10.0), 90)
     sh.insert("SEVER", -1.0, 10.8, "POPIS", sx=0.6, sy=0.6)
-
-
-def section_mark(sh):
-    x = 4.5
-    sh.line((x, -0.45), (x, 10.45), "OSA_REZU", None)
-    for y, s in ((-0.45, +1), (10.45, -1)):
-        sh.poly([(x, y), (x - 0.5, y), ], "OSA_REZU", False, 50)
-        sh.poly([(x - 0.5, y - s * 0.13), (x - 0.5, y + s * 0.13), (x - 0.78, y)], "OSA_REZU", True, 50)
-        sh.text("A", x + 0.28, y + (-0.26 if s > 0 else 0.26), 200, "OSA_REZU")
 
 
 def room_labels(sh, rooms, floor):
@@ -632,13 +647,13 @@ class Paper:
         self.l = lay
 
     def line(self, a, b, layer="LEGENDA", lw=None, lt=None):
-        at = {"layer": layer}
+        at = {"layer": layer, "linetype": lt or "CONTINUOUS"}     # papírový prostor: bez značek v čáře
         if lw: at["lineweight"] = lw
-        if lt: at["linetype"] = lt
+        if lt: at["ltscale"] = 1 / 50                            # vzorek čáry vypadá jako ve výřezu 1:50
         self.l.add_line(a, b, dxfattribs=at)
 
     def poly(self, pts, layer="LEGENDA", close=False, lw=None):
-        at = {"layer": layer}
+        at = {"layer": layer, "linetype": "CONTINUOUS"}
         if lw: at["lineweight"] = lw
         self.l.add_lwpolyline(pts, close=close, dxfattribs=at)
 
@@ -754,11 +769,14 @@ def armatury_table(P, x0, ytop, w, counts):
     y -= 5
     P.text("Legenda čar", x0 + 1, y - 2, 2.8)
     y -= 6
-    for lay, lw_, txt, lt in (("STENY", 50, "stavební konstrukce (zdi) – řez", None), ("PLYN", 50, "rozvod plynu (žlutá/okr)", None),
-                              ("TOPENI_PRIVOD", 35, "topení – přívod (červená)", None), ("TOPENI_ZPATECKA", 35, "topení – zpátečka (modrá)", None),
-                              ("OSA_REZU", 25, "osa řezu A–A", "DASHDOT"), ("POZEMEK", 25, "hranice pozemku", "DASHDOT")):
-        P.line((x0 + 2, y), (x0 + 22, y), lay, lw_, lt)
-        P.text(txt, x0 + 25, y, 2.1)
+    for lay, lw_, txt, lt in (("STENY", 50, "stavební konstrukce (zdi) – řez", None),
+                              ("PLYN", 50, "rozvod plynu, ocel (— GAS —)", "GAS_LINE"),
+                              ("PLYN", 50, "rozvod plynu, zemní HDPE (— GAS PE —)", "GAS_PE_LINE"),
+                              ("TOPENI_PRIVOD", 35, "topení – přívod (— T1 —, červená)", "T1_LINE"),
+                              ("TOPENI_ZPATECKA", 35, "topení – zpátečka (— T2 —, modrá)", "T2_LINE"),
+                              ("POZEMEK", 25, "hranice pozemku", "DASHDOT_MM")):
+        P.line((x0 + 2, y), (x0 + 30, y), lay, lw_, lt)
+        P.text(txt, x0 + 33, y, 2.1)
         y -= 5.2
     return y
 
@@ -774,59 +792,14 @@ def notes_block(P, x0, ytop):
         "    Potrubí a revize dle TPG 704 01 a ČSN EN 1775 – navrhuje a reviduje oprávněná osoba.",
         "6) Topení: dvoutrubkový systém, radiátory s TRV; stoupačka S1 vede z technické místnosti do šatny.",
         "7) Zjednodušená studie. Statiku (nosné zdi, průvlak nad TM/šatnou) a TZB ověří projektant.",
+        "8) Potrubí je značeno typem čáry: plyn — GAS —, zemní HDPE — GAS PE —, topení přívod — T1 —, zpátečka — T2 —.",
+        "9) Zařizovací předměty a OT jsou popsány přímo ve výkrese (název, výrobce, š×h×v v mm); výrobci jsou návrh.",
     ]
     y = ytop - 9
     for n in notes:
         P.text(n, x0 + 1, y, 1.95)
         y -= 4.4
     return y
-
-
-def rad_table(P, x0, ytop, w):
-    P.text("VÝPIS OTOPNÝCH TĚLES", x0 + 1, ytop - 3, 3.4)
-    P.text(f"Všechna OT jsou stejného typu – deskové OT {RAD_VYROBCE} VK 22-{RAD_H}-L (výrobce dle skici, ověřit).", x0 + 1, ytop - 8.5, 1.95)
-    P.text("Sestava OT: těleso, termostatická hlavice, připojovací šroubení, mechanické odvzdušnění (ventil).", x0 + 1, ytop - 12, 1.95)
-    y = ytop - 14.5
-    rh = 3.9
-    cols = [x0, x0 + 12, x0 + 70, x0 + 125, x0 + w]
-    names = {r[0]: r[1] for r in ROOMS_1 + ROOMS_2}
-    P.rect(cols[0], y - rh, cols[-1], y, lw=25)
-    for i, h in enumerate(("č.", "místnost", "výrobce / typ", "výška × délka × hloubka [mm]")):
-        P.text(h, cols[i] + 1.2, y - rh / 2, 1.9)
-    y -= rh
-    y0 = y
-    for n, room, L in RADS:
-        P.rect(cols[0], y - rh, cols[-1], y, lw=9)
-        P.text(f"OT{n}", cols[0] + 1.2, y - rh / 2, 1.9)
-        P.text(f"{room} {names.get(room, '')}", cols[1] + 1.2, y - rh / 2, 1.8)
-        P.text(f"{RAD_VYROBCE} VK 22-{RAD_H}-{L}", cols[2] + 1.2, y - rh / 2, 1.9)
-        P.text(f"{RAD_H} × {L} × {RAD_D}", cols[3] + 1.2, y - rh / 2, 1.9)
-        y -= rh
-    for c in cols[1:4]:
-        P.line((c, y0 + rh), (c, y), lw=9)
-    return y
-
-
-def fix_table(P, x0, ytop, w, counts):
-    P.text("VÝPIS ZAŘIZOVACÍCH PŘEDMĚTŮ", x0 + 1, ytop - 3, 3.4)
-    y = ytop - 5.5
-    rh = 3.9
-    cols = [x0, x0 + 9, x0 + 70, x0 + 90, x0 + 125, x0 + w - 9, x0 + w]
-    P.rect(cols[0], y - rh, cols[-1], y, lw=25)
-    for i, h in enumerate(("č.", "název", "výrobce *", "š × h × v [mm]", "místnost", "ks")):
-        P.text(h, cols[i] + 1.2, y - rh / 2, 1.9)
-    y -= rh
-    y0 = y
-    for code, blk, lay, nm, vyr, dim in FIX:
-        P.rect(cols[0], y - rh, cols[-1], y, lw=9)
-        for i, t in enumerate((code, nm, vyr, dim, FIX_MISTO[code], str(counts.get((blk, lay), 0)))):
-            P.text(t, cols[i] + 1.2, y - rh / 2, 1.8)
-        y -= rh
-    for c in cols[1:-1]:
-        P.line((c, y0 + rh), (c, y), lw=9)
-    P.text("* výrobci jsou návrh k upřesnění investorem; rozměry odpovídají symbolům ve výkrese (kotel dle zvoleného typu).",
-           x0 + 1, y - 2.6, 1.7)
-    return y - 4
 
 
 def title_block(P, x0, y0, x1, y1):
@@ -971,8 +944,6 @@ def main():
     y = rooms_table(P, rx, 577, rw, data1, data2)
     y = armatury_table(P, rx, y, rw, counts)
     y = notes_block(P, rx, y - 3)
-    y = rad_table(P, rx, y - 2, rw)
-    fix_table(P, rx, y - 3, rw, counts)
     title_block(P, rx, 14, rx + rw, 74)
 
     doc.layouts.delete("Layout1")

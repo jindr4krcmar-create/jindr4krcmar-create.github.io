@@ -21,10 +21,9 @@ LAYERS = [
     ("KOTY", (0, 0, 0), 13, "CONTINUOUS"),
     ("POPIS", (0, 0, 0), 13, "CONTINUOUS"),
     ("MISTNOSTI", (0, 0, 0), 13, "CONTINUOUS"),
-    ("OSA_REZU", (200, 0, 0), 25, "DASHDOT"),
-    ("PLYN", (205, 140, 0), 50, "CONTINUOUS"),
-    ("TOPENI_PRIVOD", (220, 0, 0), 35, "CONTINUOUS"),
-    ("TOPENI_ZPATECKA", (0, 70, 220), 35, "CONTINUOUS"),
+    ("PLYN", (205, 140, 0), 50, "GAS_LINE"),
+    ("TOPENI_PRIVOD", (220, 0, 0), 35, "T1_LINE"),
+    ("TOPENI_ZPATECKA", (0, 70, 220), 35, "T2_LINE"),
     ("RADIATORY", (170, 0, 110), 25, "CONTINUOUS"),
     ("ARMATURY", (0, 120, 0), 25, "CONTINUOUS"),
     ("ARMATURY_PLYN", (205, 140, 0), 25, "CONTINUOUS"),
@@ -32,7 +31,7 @@ LAYERS = [
     ("REZ_VYPLN", (90, 90, 90), 13, "CONTINUOUS"),
     ("LEGENDA", (0, 0, 0), 18, "CONTINUOUS"),
     ("RAMECEK", (0, 0, 0), 35, "CONTINUOUS"),
-    ("POZEMEK", (130, 70, 0), 25, "DASHDOT"),
+    ("POZEMEK", (130, 70, 0), 25, "DASHDOT_MM"),
     ("VPORT", (128, 128, 128), 5, "CONTINUOUS"),
 ]
 
@@ -40,10 +39,23 @@ LAYERS = [
 def new_doc():
     doc = ezdxf.new("R2010", setup=True)
     doc.units = ezdxf.units.MM
-    doc.header["$LTSCALE"] = 1.0
+    # typy čar jsou definované v mm na papíře; LTSCALE = měřítko 1:50, PSLTSCALE=0 → stejně v modelu i ve výřezech
+    doc.header["$LTSCALE"] = 50.0
+    doc.header["$PSLTSCALE"] = 0
     doc.header["$LWDISPLAY"] = 1
     if FONT not in doc.styles:
         doc.styles.new(FONT, dxfattribs={"font": "arial.ttf"})
+    if FONT not in doc.styles:
+        doc.styles.new(FONT, dxfattribs={"font": "arial.ttf"})
+    # potrubí se značkou v čáře (—GAS—, —T1—, —T2—); text v mm na papíře
+    for nm, txt, h, gap, desc in (("GAS_LINE", "GAS", 2.0, 6.5, "Plyn ---- GAS ----"),
+                                  ("GAS_PE_LINE", "GAS PE", 2.0, 11.0, "Plyn zemni PE ---- GAS PE ----"),
+                                  ("T1_LINE", "T1", 1.6, 5.0, "Topeni privod ---- T1 ----"),
+                                  ("T2_LINE", "T2", 1.6, 5.0, "Topeni zpatecka ---- T2 ----")):
+        doc.linetypes.add(nm, pattern=f'A,12,-3,["{txt}",{FONT},S={h},R=0.0,X=-0.1,Y={-h / 2}],-{gap}',
+                          description=desc, length=15 + gap)
+    doc.linetypes.add("DASHDOT_MM", pattern=[18, 12, -3, 0, -3], description="DASHDOT mm")
+    doc.linetypes.add("DASHED_MM", pattern=[9, 6, -3], description="DASHED mm")
     for name, rgb, lw, lt in LAYERS:
         la = doc.layers.add(name)
         la.rgb = rgb
