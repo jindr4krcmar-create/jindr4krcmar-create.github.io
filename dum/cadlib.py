@@ -54,7 +54,7 @@ def new_doc():
         doc.linetypes.add(nm, pattern=f'A,12,-3,["{txt}",{FONT},S={h},R=0.0,X=-0.1,Y={-h / 2}],-{gap}',
                           description=desc, length=15 + gap)
     doc.linetypes.add("DASHDOT_MM", pattern=[18, 12, -3, 0, -3], description="DASHDOT mm")
-    doc.linetypes.add("DASHED_MM", pattern=[9, 6, -3], description="DASHED mm")
+    doc.linetypes.add("DASHED_MM", pattern=[5, 3.5, -1.5], description="DASHED mm")
     for name, rgb, lw, lt in LAYERS:
         la = doc.layers.add(name)
         la.rgb = rgb
@@ -99,13 +99,17 @@ def make_blocks(doc):
     b.add_line((-28, 80), (28, 80))
     b = B("REG"); _bowtie(b, handle=False)        # regulační šroubení zpátečky
     b.add_lwpolyline([(-22, 40), (22, 40), (22, 85), (-22, 85)], close=True)
-    b = B("ODV"); b.add_circle((0, 0), 40)        # odvzdušňovací ventil
-    b.add_line((0, 40), (0, 95)); b.add_line((-30, 70), (0, 95)); b.add_line((30, 70), (0, 95))
-    b.add_line((-28, -28), (28, 28)); b.add_line((-28, 28), (28, -28))
-    b = B("VYP"); b.add_circle((0, 0), 40)        # vypouštěcí kohout
-    b.add_line((0, -40), (0, -100)); b.add_line((-40, -100), (40, -100))
-    b = B("PV"); b.add_lwpolyline([(-60, -40), (60, -40), (0, 50)], close=True)  # pojistný ventil
-    b.add_lwpolyline([(0, 50), (25, 70), (-25, 90), (25, 110), (0, 125)])
+    # odbočné armatury: počátek = místo napojení na potrubí, +y (VYP: -y) = ven z potrubí
+    b = B("ODV"); b.add_line((0, 0), (0, 35)); b.add_circle((0, 62), 27)            # odvzdušňovací ventil
+    b.add_line((0, 89), (0, 130)); b.add_line((-18, 108), (0, 130)); b.add_line((18, 108), (0, 130))
+    b = B("VYP"); b.add_line((0, 0), (0, -30))                                      # vypouštěcí kohout
+    b.add_lwpolyline([(-25, -30), (25, -30), (0, -65)], close=True)
+    b.add_lwpolyline([(-25, -100), (25, -100), (0, -65)], close=True)
+    b.add_line((0, -100), (0, -125)); b.add_line((-18, -125), (18, -125))
+    b = B("PV"); b.add_line((0, 0), (0, 40))                                        # pojistný ventil (rohový, pružinový)
+    b.add_lwpolyline([(-30, 40), (30, 40), (0, 90)], close=True)
+    b.add_lwpolyline([(50, 60), (50, 120), (0, 90)], close=True)
+    b.add_lwpolyline([(0, 90), (0, 105), (-20, 115), (20, 130), (-20, 145), (20, 160), (0, 170)])
     b = B("FILTR"); b.add_lwpolyline([(-70, -45), (70, -45), (70, 45), (-70, 45)], close=True)
     b.add_line((-70, -45), (70, 45)); b.add_circle((0, 0), 12)
     b = B("CERP"); b.add_circle((0, 0), 85)       # oběhové čerpadlo
@@ -113,17 +117,14 @@ def make_blocks(doc):
     b = B("EN"); b.add_circle((0, 0), 125)        # expanzní nádoba
     b.add_arc((0, 0), 90, 200, 340); b.add_line((-125, 0), (125, 0))
     t = b.add_text("EN", height=60); t.set_placement((0, 55), align=TA.MIDDLE_CENTER)
-    b = B("ROZD")                                 # rozdělovač / sběrač (délka 1000)
-    b.add_lwpolyline([(-500, -50), (500, -50), (500, 50), (-500, 50)], close=True)
-    for x in (-350, -125, 125, 350):
-        b.add_line((x, 50), (x, 120))
+    for nm, txt in (("ROZD", "ROZDĚLOVAČ"), ("SBER", "SBĚRAČ")):                   # samostatná tělesa, délka 800
+        b = B(nm); b.add_lwpolyline([(-400, -40), (400, -40), (400, 40), (-400, 40)], close=True)
+        b.add_text(txt, height=48, dxfattribs={"style": FONT}).set_placement((0, 0), align=TA.MIDDLE_CENTER)
     b = B("KOTEL")                                # nástěnný kondenzační kotel, záda ke zdi v y=0, +y = do místnosti
     b.add_lwpolyline([(-200, 0), (200, 0), (200, 300), (-200, 300)], close=True)
-    b.add_circle((0, 150), 70); b.add_line((-70, 150), (70, 150)); b.add_line((0, 80), (0, 220))
-    b.add_line((-100, -50), (-100, -400)); b.add_line((100, -50), (100, -400))   # odkouření 60/100 skrz zeď
-    b.add_circle((0, -400), 100); b.add_circle((0, -400), 60)
-    b.add_line((-100, 0), (-100, -50)); b.add_line((100, 0), (100, -50))
-    t = b.add_text("KOTEL", height=45); t.set_placement((0, 255), align=TA.MIDDLE_CENTER)
+    b.add_circle((0, 150), 50); b.add_circle((0, 150), 30)                          # koaxiální odkouření 60/100
+    b.add_lwpolyline([(-50, 0), (-50, -550), (50, -550), (50, 0)])                  # ... vodorovně skrz obvodovou zeď
+    b.add_line((-30, 0), (-30, -550)); b.add_line((30, 0), (30, -550))
     b = B("PLYNOMER")                             # plynoměr
     b.add_lwpolyline([(-150, -110), (150, -110), (150, 110), (-150, 110)], close=True)
     t = b.add_text("G4", height=90); t.set_placement((0, 0), align=TA.MIDDLE_CENTER)
@@ -268,3 +269,32 @@ def wall_pt(wall, face, a, n):
 
 
 WALL_ROT = {"S": 0, "N": 180, "E": 90, "W": 270}
+
+
+# ------------------------------------------------------------------ potrubí se u armatur přerušuje
+CUT = {"KK": (55, 4), "TRV": (55, 4), "REG": (55, 4), "CERP": (85, 85), "FILTR": (70, 4), "PLYNOMER": (150, 110),
+       "REGPLYN": (90, 90), "PRECHOD": (75, 4), "FLEX": (180, 4), "ROZD": (400, 40), "SBER": (400, 40)}
+PIPES = ("PLYN", "TOPENI_PRIVOD", "TOPENI_ZPATECKA")
+
+
+def break_pipes(layout):
+    """Vyřízne potrubí uvnitř značek armatur (čára nesmí procházet symbolem)."""
+    cuts = []
+    for e in layout.query("INSERT"):
+        if e.dxf.name in CUT:
+            w, h = CUT[e.dxf.name]
+            m = e.matrix44()
+            cuts.append(Polygon([tuple(m.transform(p).vec2) for p in ((-w, -h, 0), (w, -h, 0), (w, h, 0), (-w, h, 0))]))
+    cuts = unary_union(cuts)
+    for e in list(layout.query("LINE LWPOLYLINE")):
+        if e.dxf.layer not in PIPES or (e.dxftype() == "LWPOLYLINE" and e.closed):
+            continue
+        ls = LineString([tuple(e.dxf.start.vec2), tuple(e.dxf.end.vec2)] if e.dxftype() == "LINE" else [p[:2] for p in e.get_points()])
+        rest = ls.difference(cuts)
+        if rest.equals(ls):
+            continue
+        at = {k: e.dxf.get(k) for k in ("layer", "lineweight", "linetype", "ltscale", "flags") if e.dxf.hasattr(k)}
+        for g in getattr(rest, "geoms", [rest]):
+            if g.length > 0:
+                layout.add_lwpolyline(list(g.coords), dxfattribs=at)
+        layout.delete_entity(e)

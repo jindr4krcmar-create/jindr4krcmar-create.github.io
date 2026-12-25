@@ -5,6 +5,7 @@ Spuštění: python3 generate_dum.py"""
 import math
 import os
 import ezdxf
+from ezdxf import bbox
 from ezdxf.enums import TextEntityAlignment as TA
 from shapely.geometry import LineString, Point, box
 from shapely.ops import unary_union, nearest_points, substring
@@ -64,20 +65,20 @@ ROOMS_1 = [
     ("1.01", "Hala se schodištěm", (3.8, 7.4, 0.2, 4.8), (P, N, E, N), "keramická dlažba", (6.65, 2.3)),
     ("1.02", "Ložnice 4 (host / pracovna)", (0.2, 3.8, 0.2, 4.8), (E, P, E, N), "laminátová plovoucí", (2.1, 1.85)),
     ("1.03", "Koupelna 1 s WC", (7.4, 10.8, 0.2, 2.6), (N, E, E, P), "keramická dlažba", (9.45, 1.2)),
-    ("1.04", "Technická místnost (kotel)", (7.4, 10.8, 2.6, 4.8), (N, E, P, N), "keramická dlažba", (8.45, 3.85)),
+    ("1.04", "Technická místnost (kotel)", (7.4, 10.8, 2.6, 4.8), (N, E, P, N), "keramická dlažba", (9.51, 3.85)),
     ("1.05", "Obývací pokoj", (0.2, 5.4, 4.8, 9.8), (E, N, N, E), "dřevěná podlaha", (3.95, 6.45)),
-    ("1.06", "Kuchyň s jídelnou", (5.4, 10.8, 4.8, 9.8), (N, E, N, E), "keramická dlažba", (9.0, 8.5)),
+    ("1.06", "Kuchyň s jídelnou", (5.4, 10.8, 4.8, 9.8), (N, E, N, E), "keramická dlažba", (9.1, 7.75)),
 ]
 ROOMS_2 = [
     ("2.01", "Chodba a schodiště", (3.8, 7.4, 0.2, 4.8), (P, N, E, N), "dřevěná podlaha", (6.65, 2.3)),
     ("2.02", "Dětský pokoj 1", (0.2, 3.8, 0.2, 4.8), (E, P, E, N), "dřevěná podlaha", (2.0, 2.1)),
-    ("2.03", "Koupelna 2 s WC", (7.4, 10.8, 0.2, 2.6), (N, E, E, P), "keramická dlažba", (9.45, 1.2)),
+    ("2.03", "Koupelna 2 s WC", (7.4, 10.8, 0.2, 2.6), (N, E, E, P), "keramická dlažba", (9.22, 1.2)),
     ("2.04", "Šatna", (7.4, 10.8, 2.6, 4.8), (N, E, P, N), "dřevěná podlaha", (9.1, 3.7)),
     ("2.05", "Dětský pokoj 2", (7.4, 10.8, 4.8, 9.8), (P, E, N, E), "dřevěná podlaha", (9.1, 7.3)),
-    ("2.06", "Ložnice rodičů", (0.2, 5.4, 4.8, 9.8), (E, N, N, E), "dřevěná podlaha", (2.9, 7.0)),
+    ("2.06", "Ložnice rodičů", (0.2, 5.4, 4.8, 9.8), (E, N, N, E), "dřevěná podlaha", (4.05, 7.0)),
     ("2.07", "Chodba", (5.4, 7.4, 4.8, 9.8), (N, P, N, E), "dřevěná podlaha", (6.4, 7.5)),
 ]
-LABEL_SHORT = {"1.01": "Hala", "1.04": "Tech. místnost", "1.02": "Ložnice 4", "2.01": "Chodba", "1.06": "Kuchyň + jídelna"}
+LABEL_SHORT = {"2.03": "Koupelna 2", "1.01": "Hala", "1.04": "Tech. místnost", "1.02": "Ložnice 4", "2.01": "Chodba", "1.06": "Kuchyň + jídelna"}
 STAIR_OPENING = (3.95, 1.435, 6.05, 4.675)   # otvor ve stropě nad schodištěm (x0,y0,x1,y1)
 
 
@@ -173,7 +174,7 @@ def stairs(sh, upper):
         sh.poly([(4.45, y0 + 0.2), (4.45, ytop + 0.5), (5.55, ytop + 0.5), (5.55, y0 + 0.25)], "SCHODY", False, 13)
         sh.circle((4.45, y0 + 0.2), 0.04, "SCHODY")
         sh.poly([(5.55, y0 + 0.05), (5.47, y0 + 0.28), (5.63, y0 + 0.28)], "SCHODY", True, 13)
-        sh.text(f"{RISERS} x {RISE*1000:.0f}/{TREAD*1000:.0f}", 5.0, y0 + 0.62, 100, "POPIS", rot=90)
+        sh.text(f"{RISERS} x {RISE*1000:.0f}/{TREAD*1000:.0f}", 5.0, y0 + 0.62, 75, "POPIS", rot=90)
         sh.text("NAHORU", 4.45, ytop + 0.78, 100, "POPIS")
     else:
         # zábradlí kolem otvoru
@@ -222,44 +223,58 @@ def seg_at(points, dist):
     return (p.x, p.y), ang
 
 
-def draw_pair(sh, points, d=D, last=None, free="end"):
-    """Přívod+zpátečka. last=(stěna, líc, pozice, délka) posledního radiátoru: každá trubka
-    se zkrátí a končí přesně u své přípojky (nepokračuje dál); free = volný konec trasy (end/start)."""
+def draw_pair(sh, points, d=D, last=None, free="end", tee=None):
+    """Přívod+zpátečka. last=(stěna, líc, pozice, délka) posledního radiátoru: každá trubka se zkrátí a končí přesně
+    u své přípojky; free = volný konec trasy (end/start). tee=(přívod, zpátečka) hlavní trasy: opačný konec se
+    natáhne přesně na stejnojmennou trubku, takže přívod je napojen na přívod a zpátečka na zpátečku."""
     ls = LineString(points)
     out = []
-    for sgn, lay, which in ((+1, "TOPENI_PRIVOD", "S"), (-1, "TOPENI_ZPATECKA", "R")):
-        oc = ls.offset_curve(sgn * d, join_style=2)
-        geoms = [oc] if oc.geom_type == "LineString" else list(oc.geoms)
-        for g in geoms:
-            if last:
-                wall, face, pos, length = last
-                a = pos - length / 2 - 0.1 if which == "S" else pos + length / 2 + 0.1
-                m = Point(wall_pt(wall, face, a, 0.05))
-                if Point(g.coords[0]).distance(Point(points[0])) > Point(g.coords[-1]).distance(Point(points[0])):
-                    g = LineString(list(g.coords)[::-1])        # směr jako u trasy
-                g = substring(g, 0, g.project(m)) if free == "end" else substring(g, g.project(m), g.length)
-                if g.length < 0.02:                              # přípojka leží před začátkem větve
-                    continue
-            sh.poly(list(g.coords), lay, False)
-        out.append(oc)
+    for i, (sgn, lay) in enumerate(((+1, "TOPENI_PRIVOD"), (-1, "TOPENI_ZPATECKA"))):
+        g = ls.offset_curve(sgn * d, join_style=2)
+        c = list(g.coords)
+        if Point(c[0]).distance(Point(points[0])) > Point(c[-1]).distance(Point(points[0])):
+            c.reverse()                                                 # směr jako u trasy
+        if tee:
+            a, b = (0, 1) if free == "end" else (-1, -2)
+            (x, y), (x1, y1) = c[a], c[b]
+            k = 0.3 / math.hypot(x - x1, y - y1)
+            hit = LineString([(x + (x - x1) * k, y + (y - y1) * k), (x1, y1)]).intersection(tee[i])
+            assert not hit.is_empty, ("větev nedosáhne na hlavní trasu", points)
+            c[a] = nearest_points(hit, Point(x, y))[0].coords[0]
+        g = LineString(c)
+        out.append(g)
+        if last:
+            wall, face, pos, length = last
+            m = Point(wall_pt(wall, face, pos + (-1 if i == 0 else 1) * (length / 2 + 0.1), 0.05))
+            g = substring(g, 0, g.project(m)) if free == "end" else substring(g, g.project(m), g.length)
+            if g.length < 0.02:                                         # přípojka leží už na hlavní trase
+                continue
+        sh.poly(list(g.coords), lay, False)
     return out
 
 
-RX, RY = 7.75, 4.35        # stoupačka S1: osa (přívod vlevo, zpátečka vpravo), horní konec v 1.NP / pata ve 2.NP
+RX = 7.85                                   # svislá trasa S1 u stěny x = 7,4
+YS, YR = 2.84, 3.02                         # osa rozdělovače (přívod) a sběrače (zpátečka) v půdorysu
+S1 = ((RX + D, YS), (RX - D, YR))           # stoupačka S1: přívod, zpátečka
+MANIF = (LineString([(8.15, YS), (8.95, YS)]), LineString([(8.15, YR), (8.95, YR)]))
 
 
-def riser_sym(sh, up, r=0.035, ln=0.20):
+def riser_sym(sh, up, r=0.035, ln=0.13):
     """Kolečko + šipka na přívodu i zpátečce: nahoru = šipka 45° doprava nahoru, dolů = 45° doleva dolů."""
-    k = 1 if up else -1
-    for x, lay in ((RX - D, "TOPENI_PRIVOD"), (RX + D, "TOPENI_ZPATECKA")):
-        sh.circle((x, RY), r, lay).dxf.linetype = "CONTINUOUS"
-        c = math.sqrt(0.5)
-        a = (x + k * r * c, RY + k * r * c)
-        b = (a[0] + k * ln * c, a[1] + k * ln * c)
-        sh.poly([a, b], lay, False, None, "CONTINUOUS")
-        px, py = -k * c * 0.03, k * c * 0.03                    # kolmice k šipce
-        h = (b[0] - k * c * 0.07, b[1] - k * c * 0.07)
-        sh.poly([b, (h[0] + px, h[1] + py), (h[0] - px, h[1] - py)], lay, True, None, "CONTINUOUS")
+    k = (1 if up else -1) * math.sqrt(0.5)
+    for (x, y), lay in zip(S1, ("TOPENI_PRIVOD", "TOPENI_ZPATECKA")):
+        sh.circle((x, y), r, lay).dxf.linetype = "CONTINUOUS"
+        b = (x + k * (r + ln), y + k * (r + ln))
+        sh.poly([(x + k * r, y + k * r), b], lay, False, None, "CONTINUOUS")
+        h = (b[0] - k * 0.06, b[1] - k * 0.06)
+        sh.poly([b, (h[0] - k * 0.025, h[1] + k * 0.025), (h[0] + k * 0.025, h[1] - k * 0.025)], lay, True, None, "CONTINUOUS")
+
+
+def kk_pair(sh, points, dist, scale=0.7, d=D):
+    """Dvojice kulových kohoutů na přívodu a zpátečce, ovládání vždy ven z dvojice (nepřekrývají se)."""
+    for wh, turn in (("S", 0), ("R", 180)):
+        pt, ang = on_pair(points, dist, wh, d)
+        valve(sh, "KK", pt, ang + turn, scale=scale)
 
 
 def on_pair(points, dist, which, off=D):
@@ -308,11 +323,11 @@ def rad_label(sh, wall, face, pos, length, n, dx=0.0):
     lines = (f"OT{n} – {RAD_VYROBCE}", f"VK 22-{RAD_H}-{L}", f"{RAD_H}×{L}×{RAD_D}")
     for i, t in enumerate(lines):
         if wall == "S":
-            x, y, rot = pos + dx, face + 0.40 - i * 0.105, 0
+            x, y, rot = pos + dx, face + 0.43 - i * 0.105, 0
         elif wall == "N":
-            x, y, rot = pos + dx, face - 0.40 - i * 0.105, 0
+            x, y, rot = pos + dx, face - 0.55 - i * 0.105, 0
         else:                                   # W: u ložnice/obýváku mezi OT a stoupačkou, u koupelen za potrubím
-            x, y, rot = face + (0.17 if face < 1 else 0.47) + i * 0.105, pos, 90
+            x, y, rot = face + (0.17 if face < 1 else 0.47) + i * 0.105, pos + dx, 90
         sh.text(t, x, y, 70, "RADIATORY", TA.MIDDLE_CENTER, rot)
 
 
@@ -322,27 +337,33 @@ def radiator(sh, wall, face, pos, length, supply, ret, kind="RAD", room="", ldx=
     """Radiátor u zdi + napojení: přívod na menším konci (TRV), zpátečka na větším (REG), odvzdušnění."""
     sh.insert(kind, *wall_pt(wall, face, pos, 0), "RADIATORY", rot=WALL_ROT[wall], sx=length, sy=1)
     a0, a1 = pos - length / 2, pos + length / 2
-    vrot = 90 if wall in ("S", "N") else 0
+    vrot = {"TRV": 90, "REG": 270} if wall in ("S", "N") else {"TRV": 180, "REG": 0}
     for a, which, line, vname in ((a0 - 0.1, "S", supply, "TRV"), (a1 + 0.1, "R", ret, "REG")):
         m = wall_pt(wall, face, a, 0.05)
         npt = nearest_points(line, Point(m))[0]
         end = wall_pt(wall, face, a0 if which == "S" else a1, 0.05)
         lay = "TOPENI_PRIVOD" if which == "S" else "TOPENI_ZPATECKA"
         sh.poly([(npt.x, npt.y), m, end], lay, False)
-        vp_ = wall_pt(wall, face, a, 0.22)
-        valve(sh, vname, vp_, vrot)
-    valve(sh, "ODV", wall_pt(wall, face, a0 + 0.07, 0.05), 0)
+        valve(sh, vname, wall_pt(wall, face, a, 0.20), vrot[vname])
+    valve(sh, "ODV", wall_pt(wall, face, a0 + 0.05, 0.10), WALL_ROT[wall], scale=0.4)
     RADS.append((len(RADS) + 1, room, round(length * 1000)))
     rad_label(sh, wall, face, pos, length, len(RADS), ldx)
 
 
-def gas_pipe(sh, pts, dn=None):
-    sh.poly(pts, "PLYN", False)
+def gas_pipe(sh, pts, lt=None):
+    sh.poly(pts, "PLYN", False, None, lt).dxf.flags = 128      # typ čáry plynule přes lomy (GAS se vejde i na kratší úseky)
 
 
 def label(sh, s, x, y, h=90, rot=0, layer="POPIS", align=TA.MIDDLE_CENTER):
     sh.text(s, x, y, h, layer, align, rot)
 
+
+# ---------------------------------------------------------------- technická místnost (společné pro půdorys 1.NP a řez A–A)
+XK = {"S": 10.45, "R": 10.36}                                                       # vývody topení z kotle
+XA = {"PV": 10.12, "EN": 9.93, "KK1": 9.70, "CERP": 9.48, "KK2": 9.26}              # armatury na trase kotel – rozdělovač
+XO = {"A": 8.80, "B": 8.55, "C": 8.30}                                              # odbočky okruhů
+YG = 3.22                                                                           # osa plynu pod kotlem
+XG = {"PRECHOD": 11.72, "KK": 11.25, "KOTEL": 10.54, "SPORAK": 10.28}
 
 # ---------------------------------------------------------------- podlaží 1.NP
 RAD_COUNT = {}
@@ -381,98 +402,93 @@ def floor1(sh):
     furn(sh, 10.0, 4.925, 10.6, 5.525, None)
     sh.insert("DREZ", *wall_pt("E", 10.6, 6.4, 0), "SANITA", rot=WALL_ROT["E"])
     furn(sh, 10.0, 6.8, 10.6, 7.4, None)
-    table_chairs(sh, 6.3, 7.55, 8.1, 8.45, nx=3)
+    table_chairs(sh, 5.95, 7.2, 7.75, 8.1, nx=3)
     C = TA.MIDDLE_CENTER; R = TA.MIDDLE_RIGHT
     callout(sh, "DREZ", 9.9, 6.55, R)
     callout(sh, "SPORAK", 9.1, 6.0, C)
     callout(sh, "LEDNICE", 7.55, 6.2, C)
-    callout(sh, "KOTEL", 11.3, 3.95, lead=[(10.55, 3.5), (11.25, 3.9)])
+    callout(sh, "KOTEL", 11.08, 5.14, lead=[(10.5, 3.5), (11.12, 4.88)])
     callout(sh, "SPRCHA", 11.3, 2.45, lead=[(10.5, 2.35), (11.25, 2.35)])
     callout(sh, "WC", 8.3, 1.62, lead=[(8.85, 2.0), (8.55, 1.68)])
     callout(sh, "UMYV", 8.9, -0.25, C, lead=[(8.9, 0.5), (8.9, -0.17)])
     callout(sh, "PRACKA", 10.2, -0.25, C, lead=[(10.2, 0.5), (10.2, -0.17)])
 
-    # --- tech. místnost: rozdělovač, kotel, EN
-    rz = (8.0, 3.0)
-    sh.insert("ROZD", rz[0], rz[1], "ARMATURY", rot=0, sx=0.6, sy=1)
+    # === TECHNICKÁ MÍSTNOST: stejné souřadnice používá řez A–A (u = 11 − x)
     boiler_y = 3.35
     sh.insert("KOTEL", *wall_pt("E", 10.6, boiler_y, 0), "ARMATURY", rot=WALL_ROT["E"])
+    sh.insert("ROZD", 8.55, YS, "ARMATURY"); sh.insert("SBER", 8.55, YR, "ARMATURY")
+    sh.poly([(XK["S"], 3.15), (XK["S"], YS), (8.95, YS)], "TOPENI_PRIVOD")
+    sh.poly([(XK["R"], 3.15), (XK["R"], YR), (8.95, YR)], "TOPENI_ZPATECKA")
+    # mezi kotlem a pojistným ventilem / expanzní nádobou nesmí být uzávěr
+    for nm, x, y, rot in (("PV", XA["PV"], YS, 180), ("KK", XA["KK1"], YS, 180), ("CERP", XA["CERP"], YS, 180), ("KK", XA["KK2"], YS, 180),
+                          ("VYP", XA["PV"], YR, 180), ("KK", XA["KK1"], YR, 0), ("FILTR", XA["CERP"], YR, 0), ("KK", XA["KK2"], YR, 0)):
+        sh.insert(nm, x, y, "ARMATURY", rot=rot, sx=0.8 if nm == "PV" else 1, sy=0.8 if nm == "PV" else 1)
+    sh.insert("ODV", 8.88, YS - 0.04, "ARMATURY", rot=180, sx=0.8, sy=0.8)
+    sh.line((XA["EN"], YR), (XA["EN"], YR + 0.14), "TOPENI_ZPATECKA", None, "CONTINUOUS")
+    sh.insert("EN", XA["EN"], YR + 0.265, "ARMATURY")
 
-    # === TOPENÍ: kotel -> rozdělovač
-    K = [(10.45, 3.15), (10.45, 3.0), (8.3, 3.0)]
-    draw_pair(sh, K)
-    for dist, nm, wh in ((0.45, "KK", "S"), (0.45, "KK", "R"), (0.80, "CERP", "S"), (0.80, "FILTR", "R"),
-                         (1.15, "PV", "S"), (1.45, "ODV", "S"), (1.45, "VYP", "R"), (1.95, "KK", "S"), (1.95, "KK", "R")):
-        pt, ang = on_pair(K, 0.15 + dist, wh)
-        if nm in ("ODV",):
-            valve(sh, nm, pt, 0)
-        elif nm == "VYP":
-            valve(sh, nm, pt, 0)
-        else:
-            valve(sh, nm, pt, ang)
-    sh.insert("EN", 8.85, 2.86, "ARMATURY", sx=1, sy=1)
-    sh.line((8.85, 2.985), (8.85, 3.0), "TOPENI_PRIVOD")
-
-    # === TOPENÍ: okruhy
-    # A: kuchyň + jídelna
-    A = [(8.15, 3.05), (8.15, 9.35), (9.9, 9.35)]
-    A2 = [(6.8, 9.35), (8.15, 9.35)]
-    B = [(8.15, 5.70), (1.0, 5.70), (1.0, 9.35), (2.9, 9.35)]
-    C = [(7.7, 3.0), (7.15, 3.0), (7.15, 0.95), (1.1, 0.95)]
-    CB = [(7.85, 2.95), (7.85, 1.6)]
-    RIS = [(RX, 3.05), (RX, RY)]
-    sA = draw_pair(sh, A, last=("N", 9.6, 9.2, 0.8)); sA2 = draw_pair(sh, A2, last=("N", 9.6, 7.5, 1.0), free="start"); sB = draw_pair(sh, B, last=("N", 9.6, 1.9, 1.0)); sC = draw_pair(sh, C, last=("S", 0.4, 1.9, 1.2))
-    sCB = draw_pair(sh, CB, last=("W", 7.525, 2.05, 0.6)); sR = draw_pair(sh, RIS)
-    radiator(sh, "N", 9.6, 9.2, 0.8, *[LineString(A).offset_curve(D, join_style=2), LineString(A).offset_curve(-D, join_style=2)], room="1.06")
-    radiator(sh, "N", 9.6, 7.5, 1.0, LineString(A2).offset_curve(D, join_style=2), LineString(A2).offset_curve(-D, join_style=2), room="1.06", ldx=-0.15)
-    radiator(sh, "N", 9.6, 1.9, 1.0, LineString(B).offset_curve(D, join_style=2), LineString(B).offset_curve(-D, join_style=2), room="1.05")
-    radiator(sh, "W", 0.4, 6.9, 1.0, LineString(B).offset_curve(D, join_style=2), LineString(B).offset_curve(-D, join_style=2), room="1.05")
-    radiator(sh, "S", 0.4, 5.9, 0.8, LineString(C).offset_curve(D, join_style=2), LineString(C).offset_curve(-D, join_style=2), room="1.01")
-    radiator(sh, "S", 0.4, 1.9, 1.2, LineString(C).offset_curve(D, join_style=2), LineString(C).offset_curve(-D, join_style=2), room="1.02")
-    radiator(sh, "W", 7.525, 2.05, 0.6, LineString(CB).offset_curve(D, join_style=2), LineString(CB).offset_curve(-D, join_style=2), room="1.03")
+    # === TOPENÍ: okruhy z rozdělovače (PEX v podlaze); A = kuchyň + obývák, B = hala + ložnice 4, C = koupelna 1
+    A = [(XO["A"], 2.93), (XO["A"], 4.2), (8.02, 4.2), (8.02, 9.2), (9.9, 9.2)]
+    A2 = [(6.8, 9.2), (8.02, 9.2)]
+    A3 = [(8.02, 5.70), (1.0, 5.70), (1.0, 9.2), (2.9, 9.2)]
+    B = [(XO["B"], 2.93), (XO["B"], 3.2), (7.15, 3.2), (7.15, 0.95), (1.1, 0.95)]
+    C = [(XO["C"], 2.93), (XO["C"], 2.405), (RX, 2.405), (RX, 1.6)]
+    pA = draw_pair(sh, A, last=("N", 9.6, 9.2, 0.8), tee=MANIF)
+    pA2 = draw_pair(sh, A2, last=("N", 9.6, 7.5, 1.0), free="start", tee=pA)
+    pA3 = draw_pair(sh, A3, last=("N", 9.6, 1.9, 1.0), tee=pA)
+    pB = draw_pair(sh, B, last=("S", 0.4, 1.9, 1.2), tee=MANIF)
+    pC = draw_pair(sh, C, last=("W", 7.525, 2.05, 0.6), tee=MANIF)
+    radiator(sh, "N", 9.6, 9.2, 0.8, *pA, room="1.06")
+    radiator(sh, "N", 9.6, 7.5, 1.0, pA2[0], pA[1], room="1.06")
+    radiator(sh, "N", 9.6, 1.9, 1.0, *pA3, room="1.05")
+    radiator(sh, "W", 0.4, 6.9, 1.0, *pA3, room="1.05")
+    radiator(sh, "S", 0.4, 5.9, 0.8, *pB, room="1.01")
+    radiator(sh, "S", 0.4, 1.9, 1.2, *pB, room="1.02")
+    radiator(sh, "W", 7.525, 2.05, 0.6, *pC, room="1.03", ldx=-0.08)
     count_rad(1, 7)
-    # uzávěry okruhů u rozdělovače + stoupačka
-    for pts, dist in ((A, 0.25), (C, 0.3), (CB, 0.25), (RIS, 0.25)):
-        for wh in ("S", "R"):
-            pt, ang = on_pair(pts, dist, wh)
-            valve(sh, "KK", pt, ang)
+    kk_pair(sh, A, 0.42); kk_pair(sh, B, 0.27 + 0.33); kk_pair(sh, C, 0.19)
+    # stoupačka S1 z konce rozdělovače / sběrače
+    for (x, y), lay, rot in zip(S1, ("TOPENI_PRIVOD", "TOPENI_ZPATECKA"), (180, 0)):
+        sh.line((8.15, y), (x, y), lay)
+        sh.insert("KK", 8.04, y, "ARMATURY", rot=rot, sx=0.7, sy=0.7)
     riser_sym(sh, True)
-    label(sh, "S1 nahoru 2.NP", 8.3, 4.32, 75, 0, "POPIS", TA.MIDDLE_LEFT)
-    sleeves(sh, W, (K, A, A2, B, C, CB, RIS))
+    label(sh, "S1 nahoru 2.NP", 7.6, 3.42, 75, 0, "POPIS", TA.MIDDLE_LEFT)
+    for t, x, y in (("A", 8.18, 4.32), ("B", 6.70, 2.9), ("C", XO["C"] + 0.12, 2.36)):
+        label(sh, "okruh " + t, x, y, 60, 0, "ARMATURY", TA.MIDDLE_LEFT)
+    sleeves(sh, W, (A, A2, A3, B, C))
 
-    # === PLYN: od hranice pozemku (pilíř s armaturami) přes zemní HDPE 25 ke kotli a sporáku
-    PX, py = 14.0, 4.45                      # hranice pozemku, osa přípojky
+    # === PLYN: od hranice pozemku (pilíř HUP s armaturami dle skici) přes zemní HDPE 25 ke kotli a sporáku
+    PX, py = 14.0, 4.45                      # hranice pozemku, osa pilíře
     sh.line((PX, -1.5), (PX, 10.9), "POZEMEK", None)
     label(sh, "HRANICE POZEMKU", PX + 0.2, 8.4, 100, 90, "POZEMEK")
-    sh.rect(PX - 1.5, py - 0.2, PX, py + 0.2, "PLYN", 35)          # pilíř 1500 x 400 (x 600 výška)
-    label(sh, "plynový pilíř 1500×400×600", PX - 0.75, py + 0.42, 85, 0, "PLYN")
-    sh.line((PX + 0.45, py), (PX - 1.5, py), "PLYN", None)          # od ulice přes pilíř
-    sh.line((PX + 0.45, py), (PX, py), "PLYN", None, "GAS_PE_LINE")
+    sh.rect(PX - 1.5, py - 0.2, PX, py + 0.2, "PLYN", 35, "CONTINUOUS")          # pilíř 1500 x 400 (x 600 výška)
+    label(sh, "HUP – plynový pilíř 1500×400×600", PX - 0.05, py + 0.32, 80, 0, "PLYN", TA.MIDDLE_RIGHT)
+    gas_pipe(sh, [(PX + 0.45, py), (PX, py)], "GAS_PE_LINE")                       # od ulice
+    gas_pipe(sh, [(PX, py), (PX - 1.5, py)], "CONTINUOUS")                          # v pilíři
     label(sh, "z ulice (STL)", PX + 0.3, 3.0, 85, 90, "PLYN")
-    for x, blk, sc, txt in ((13.85, "KK", 1.0, "KK 32"), (13.55, "FILTR", 1.0, "filtr plynu"),
-                            (13.2, "REGPLYN", 1.0, "regulátor tlaku plynu"), (12.85, "PLYNOMER", 0.8, "plynoměr G4"),
-                            (12.6, "KK", 1.0, "KK 25 = HUP")):
+    for x, blk, sc, txt in ((13.85, "KK", 1.0, "KK 32 (HUP)"), (13.6, "FILTR", 1.0, "filtr plynu"),
+                            (13.32, "REGPLYN", 1.0, "regulátor tlaku plynu"), (12.98, "PLYNOMER", 0.8, "plynoměr G4"),
+                            (12.65, "KK", 1.0, "KK 25")):
         sh.insert(blk, x, py, "ARMATURY_PLYN", rot=0, sx=sc, sy=sc)
         label(sh, txt, x, py - 0.32, 85, 90, "PLYN", TA.MIDDLE_RIGHT)
-    sh.line((PX - 1.5, py), (11.1, py), "PLYN", None, "GAS_PE_LINE")      # zemní HDPE 25, hl. 0,8 m
-    label(sh, "HDPE 25 (zemní, hl. 0,8 m)", 11.8, py + 0.17, 80, 0, "PLYN")
-    sh.insert("PRECHOD", 11.1, py, "ARMATURY_PLYN")
-    label(sh, "PE/ocel", 11.1, py - 0.2, 75, 90, "PLYN", TA.MIDDLE_RIGHT)
-    for dy in (-0.07, 0.07):                                          # chránička ve zdi
-        sh.line((11.0, py + dy), (10.6, py + dy), "PLYN", 13, "CONTINUOUS")
-    G1 = [(11.0, py), (9.1, py)]
-    gas_pipe(sh, G1)
-    sh.insert("KK", 10.3, py, "ARMATURY_PLYN", rot=0)
-    G2 = [(9.1, 4.45), (9.1, 5.1)]
-    G3 = [(9.1, 4.45), (9.1, boiler_y), (10.3, boiler_y)]
-    gas_pipe(sh, G2); gas_pipe(sh, G3)
-    sh.insert("KK", 9.1, 4.58, "ARMATURY_PLYN", rot=90)
-    sh.insert("FLEX", 9.1, 5.0, "ARMATURY_PLYN", rot=90)
-    sh.insert("KK", 9.75, boiler_y, "ARMATURY_PLYN", rot=0)
-    sh.circle((9.1, 4.45), 0.04, "PLYN")
-    label(sh, "ocel DN 25", 9.7, 4.62, 80, 0, "PLYN")
-    label(sh, "DN 15", 9.28, 3.95, 75, 90, "PLYN")
-    label(sh, "DN 15", 9.55, 3.5, 75, 0, "PLYN")
+    gas_pipe(sh, [(PX - 1.5, py), (11.9, py), (11.9, YG), (XG["PRECHOD"], YG)], "GAS_PE_LINE")   # zemní HDPE 25, hl. 0,8 m
+    label(sh, "HDPE 25 (hl. 0,8 m)", 11.74, 3.84, 75, 90, "PLYN")
+    sh.insert("PRECHOD", XG["PRECHOD"], YG, "ARMATURY_PLYN")
+    gas_pipe(sh, [(XG["PRECHOD"], YG), (XG["KOTEL"], YG)])                          # ocel DN 25 skrz zeď pod kotel
+    sh.insert("KK", XG["KK"], YG, "ARMATURY_PLYN", rot=180)
+    for x, t in ((XG["PRECHOD"], "PE/ocel"), (XG["KK"], "KK 25")):
+        label(sh, t, x, YG - 0.13, 70, 90, "PLYN", TA.MIDDLE_RIGHT)
+    for dy in (-0.05, 0.05):                                                        # chránička ve zdi
+        sh.line((11.03, YG + dy), (10.57, YG + dy), "PLYN", 13, "CONTINUOUS")
+    sh.circle((XG["KOTEL"], YG), 0.025, "PLYN").dxf.linetype = "CONTINUOUS"          # svisle do kotle (KK pod kotlem viz řez)
+    gas_pipe(sh, [(XG["KOTEL"], YG), (XG["SPORAK"], YG), (XG["SPORAK"], 4.5), (8.6, 4.5), (8.6, 5.15), (8.70, 5.15)])
+    for dx in (-0.05, 0.05):
+        sh.line((8.6 + dx, 4.65), (8.6 + dx, 4.95), "PLYN", 13, "CONTINUOUS")
+    sh.insert("KK", 8.6, 5.04, "ARMATURY_PLYN", rot=90)                              # uzávěr sporáku až v kuchyni, za ním flexi
+    sh.insert("FLEX", 8.808, 5.15, "ARMATURY_PLYN", sx=0.6, sy=0.8)
+    label(sh, "KK 15", 8.47, 5.04, 60, 0, "PLYN", TA.MIDDLE_RIGHT)
+    label(sh, "ocel DN 15 ke sporáku", 9.45, 4.62, 70, 0, "PLYN")
+    label(sh, "KK 15 kotle", 10.40, 3.62, 60, 90, "PLYN", TA.MIDDLE_LEFT); label(sh, "pod kotlem", 10.50, 3.62, 60, 90, "PLYN", TA.MIDDLE_LEFT)
 
     # --- popisy
     dims_plan(sh)
@@ -491,7 +507,7 @@ def floor2(sh):
     furn(sh, 0.45, 0.45, 1.05, 1.65, "stůl")
     bed(sh, 8.4, 4.925, 10.4, 5.825, "E")
     furn(sh, 10.0, 6.4, 10.6, 7.6, "stůl")
-    furn(sh, 7.475, 7.4, 8.075, 9.0, "skříň")
+    furn(sh, 7.475, 7.4, 8.075, 9.0); sh.text("skříň", 7.62, 8.2, 80, "NABYTEK", rot=90)
     bed(sh, 0.45, 6.5, 2.45, 8.1, "W")
     furn(sh, 2.5, 6.5, 2.9, 6.9, None); furn(sh, 2.5, 7.7, 2.9, 8.1, None)
     furn(sh, 0.6, 4.925, 3.6, 5.525, "šatní skříň")
@@ -503,45 +519,33 @@ def floor2(sh):
     sh.insert("UMYV", *wall_pt("S", 0.4, 8.6, 0), "SANITA", rot=0, sx=0.9)
     sh.insert("UMYV", *wall_pt("S", 0.4, 9.2, 0), "SANITA", rot=0, sx=0.9)
     C = TA.MIDDLE_CENTER
-    callout(sh, "WC", 8.3, 1.62, lead=[(8.5, 1.9), (8.45, 1.68)])
+    callout(sh, "WC", 8.3, 1.75, lead=[(8.5, 1.95), (8.45, 1.84)])
     callout(sh, "VANA", 9.7, 2.26, C)
     callout(sh, "UMYV", 8.9, -0.25, C, lead=[(8.6, 0.5), (8.65, -0.17)])
     sh.poly([(9.2, 0.5), (9.15, -0.17)], "SANITA", False); sh.circle((9.2, 0.5), 0.025, "SANITA")
     callout(sh, "SPRCHA", 10.2, -0.25, C, lead=[(10.15, 0.5), (10.15, -0.17)])
 
-    # --- topení 2.NP
-    RIS_P = (RX, RY)
-    U1 = [RIS_P, (7.15, RY), (7.15, 0.95), (1.1, 0.95)]
-    U2 = [(RX, RY - 0.30), (7.85, RY - 0.30), (7.85, 1.6)]
-    U3 = [RIS_P, (RX, 9.35), (9.9, 9.35)]
-    U4 = [(1.2, 9.35), (RX, 9.35)]
-    for pts, lst, fr in ((U1, ("S", 0.4, 1.9, 1.2), "end"), (U2, ("W", 7.525, 2.05, 0.6), "end"),
-                         (U3, ("N", 9.6, 9.2, 0.8), "end"), (U4, ("N", 9.6, 1.9, 1.0), "start")):
-        draw_pair(sh, pts, last=lst, free=fr)
-
-    def off(pts):
-        return LineString(pts).offset_curve(D, join_style=2), LineString(pts).offset_curve(-D, join_style=2)
-
-    radiator(sh, "S", 0.4, 5.9, 0.8, *off(U1), room="2.01")
-    radiator(sh, "S", 0.4, 1.9, 1.2, *off(U1), room="2.02")
-    radiator(sh, "W", 7.525, 2.05, 0.6, *off(U2), room="2.03")
-    radiator(sh, "N", 9.6, 9.2, 0.8, *off(U3), room="2.05")
-    radiator(sh, "N", 9.6, 6.4, 0.8, *off(U4), room="2.07")
-    radiator(sh, "N", 9.6, 3.7, 0.8, *off(U4), room="2.06")
-    radiator(sh, "N", 9.6, 1.9, 1.0, *off(U4), room="2.06")
+    # --- topení 2.NP: stoupačka S1, větve v podlaze (uzavírají se na rozdělovači v 1.04)
+    foot = (LineString([(7, YS), (8.5, YS)]), LineString([(7, YR), (8.5, YR)]))
+    U2 = [(RX, 2.93), (RX, 1.6)]
+    U3 = [(9.9, 9.2), (RX, 9.2), (RX, 2.93)]
+    U1 = [(RX, 2.93), (7.15, 2.93), (7.15, 0.95), (1.1, 0.95)]
+    U4 = [(RX, 9.2), (1.2, 9.2)]
+    p2 = draw_pair(sh, U2, last=("W", 7.525, 2.05, 0.6), tee=foot)
+    p3 = draw_pair(sh, U3, last=("N", 9.6, 9.2, 0.8), free="start", tee=foot)
+    p1 = draw_pair(sh, U1, last=("S", 0.4, 1.9, 1.2), tee=[unary_union([a, b]) for a, b in zip(p2, p3)])
+    p4 = draw_pair(sh, U4, last=("N", 9.6, 1.9, 1.0), tee=p3)
+    radiator(sh, "S", 0.4, 5.9, 0.8, *p1, room="2.01")
+    radiator(sh, "S", 0.4, 1.9, 1.2, *p1, room="2.02")
+    radiator(sh, "W", 7.525, 2.05, 0.6, *p2, room="2.03", ldx=-0.08)
+    radiator(sh, "N", 9.6, 9.2, 0.8, *p3, room="2.05")
+    radiator(sh, "N", 9.6, 6.4, 0.8, *p4, room="2.07")
+    radiator(sh, "N", 9.6, 3.7, 0.8, *p4, room="2.06")
+    radiator(sh, "N", 9.6, 1.9, 1.0, *p4, room="2.06")
     count_rad(2, 7)
-    # napojení větví na stoupačku (S = přívod vlevo, R = zpátečka vpravo od osy stoupačky)
-    xs, xr, d = RX - D, RX + D, 0.30
-    sh.poly([(xs, RY), (xs, RY - d + D), (RX, RY - d + D)], "TOPENI_PRIVOD", False)
-    sh.poly([(xr, RY), (xr, RY - d - D)], "TOPENI_ZPATECKA", False, None, "CONTINUOUS")
-    sh.poly([(xr, RY), (xr, RY + D), (RX, RY + D)], "TOPENI_ZPATECKA", False, None, "CONTINUOUS")
     riser_sym(sh, False)
-    label(sh, "S1 dolů 1.NP", 8.05, 4.1, 75, 0, "POPIS", TA.MIDDLE_LEFT)
+    label(sh, "S1 dolů 1.NP", 8.0, 2.93, 75, 0, "POPIS", TA.MIDDLE_LEFT)
     sleeves(sh, W, (U1, U2, U3, U4))
-    for pts, dist in ((U1, 0.80), (U2, 0.55), (U3, 0.80)):
-        for wh in ("S", "R"):
-            pt, ang = on_pair(pts, dist, wh)
-            valve(sh, "KK", pt, ang)
 
     dims_plan(sh)
     section_marks(sh)
@@ -574,7 +578,9 @@ def room_labels(sh, rooms, floor):
     return out
 
 
-# ---------------------------------------------------------------- řez A–A (v ose x = 4,5 m, pohled na západ)
+# ---------------------------------------------------------------- řez A–A (rovina y = 3,28 m, pohled k jihu)
+ZK, ZF = 1.55, 2.45                 # výšky v 1.04: spodek kotle, osa odkouření ve zdi
+ZS, ZR, ZG = 1.30, 1.00, 0.45       # přívod + rozdělovač, zpátečka + sběrač, vstup plynu
 PITCH = 30.0
 
 
@@ -597,7 +603,7 @@ def sleeves(sh, walls, routes):
 def section_marks(sh):
     """Krátké značky řezu jen mimo budovu (bez čáry přes půdorys)."""
     y = SEC_Y
-    for xs, xe in ((-0.7, -0.2), (11.2, 11.7)):
+    for xs, xe in ((-0.7, -0.2), (12.12, 12.42)):
         sh.line((xs, y), (xe, y), "KOTY", 50)
         xa = xs if xs < 0 else xe
         sh.line((xa, y), (xa, y - 0.4), "KOTY", 35)
@@ -605,7 +611,7 @@ def section_marks(sh):
         sh.text("A", xa, y - 0.65, 160, "KOTY")
 
 
-def rad_front(sh, x0, x1, zb, n):
+def rad_front(sh, x0, x1, zb, n, du=0.0):
     """Otopné těleso na jižní stěně (pohled zepředu) s ventilem, šroubením, odvzdušněním a popisem."""
     u0, u1 = U(x1), U(x0)
     L = round((x1 - x0) * 1000)
@@ -614,11 +620,11 @@ def rad_front(sh, x0, x1, zb, n):
         sh.line((u0, z), (u1, z), "RADIATORY", 9)
     sh.poly([(u1 + 0.1, zb), (u1 + 0.1, zb + 0.30), (u1, zb + 0.30)], "TOPENI_PRIVOD", False)
     sh.poly([(u0 - 0.1, zb), (u0 - 0.1, zb + 0.30), (u0, zb + 0.30)], "TOPENI_ZPATECKA", False)
-    sh.insert("TRV", u1 + 0.1, zb + 0.15, "ARMATURY", rot=90)
+    sh.insert("TRV", u1 + 0.1, zb + 0.15, "ARMATURY", rot=270)
     sh.insert("REG", u0 - 0.1, zb + 0.15, "ARMATURY", rot=90)
-    sh.insert("ODV", u1 - 0.07, zb + 0.62, "ARMATURY")
+    sh.insert("ODV", u1, zb + 0.50, "ARMATURY", rot=270, sx=0.8, sy=0.8)
     for i, t in enumerate((f"OT{n} – {RAD_VYROBCE}", f"VK 22-{RAD_H}-{L}", f"{RAD_H}×{L}×{RAD_D}")):
-        sh.text(t, (u0 + u1) / 2, zb + 0.80 - i * 0.105, 70, "RADIATORY")
+        sh.text(t, (u0 + u1) / 2 + du, zb + 0.83 - i * 0.105, 70, "RADIATORY")
 
 
 def win_front(sh, x0, x1, zb):
@@ -638,7 +644,8 @@ def section(sh):
              box(0, z2 - slab, 11, z2), box(0, zt - slab, 11, zt)]                         # stropy
     walls = unary_union(parts)
     walls = walls.difference(box(U(6.05), z2 - slab - 0.01, U(3.95), z2 + 0.01))          # otvor schodiště
-    walls = walls.difference(box(-0.05, 1.80, 0.45, 2.00))                                 # prostup odkouření
+    walls = walls.difference(unary_union([box(-0.05, ZF - 0.08, 0.45, ZF + 0.08), box(-0.05, ZG - 0.05, 0.45, ZG + 0.05),  # prostupy: odkouření, plyn
+                                          box(U(S1[0][0]) - 0.05, z2 - slab - 0.01, U(S1[1][0]) + 0.05, z2 + 0.01)]))    # stoupačka S1
     sh.hatch_poly(walls, "REZ_VYPLN", "ANSI31", 40)
     sh.outline_poly(walls, "REZ", 50)
     for uc, w in ((0.2, 0.6), (10.8, 0.6), (3.6, 0.5), (7.2, 0.5)):                        # základové pasy
@@ -652,10 +659,13 @@ def section(sh):
         for i in range(8):
             x = a + 0.1 + i * 0.2
             if x < b - 0.1: sh.line((x, -0.15), (x - 0.1, -0.3), "REZ", 13)
-    # schodišťová ramena řezaná v rovině řezu
-    for u0_, u1_, za, zb_ in ((U(4.95), U(3.95), 1.02, 1.167), (U(6.05), U(5.05), 2.05, 2.333)):
-        f = box(u0_, za, u1_, zb_)
+    # schodiště: 1. rameno řezané ve stupni 7 (+1,167), 2. rameno ve stupni 11 (+1,833) a dál stoupá od řezu k +3,000
+    cut_st = []
+    for u0_, u1_, zt_ in ((U(4.95), U(3.95), 7 * RISE), (U(6.05), U(5.05), 11 * RISE)):
+        f = box(u0_, zt_ - 0.32, u1_, zt_); cut_st.append(f)
         sh.hatch_poly(f, "REZ_VYPLN", "ANSI37", 30); sh.outline_poly(f, "REZ", 25)
+    for k in range(11, RISERS):
+        sh.rect(U(6.05), k * RISE, U(5.05), (k + 1) * RISE, "SCHODY", 13); cut_st.append(box(U(6.05), k * RISE, U(5.05), (k + 1) * RISE))
     for x in (3.95, 6.05):                                                                  # zábradlí otvoru ve 2.NP
         sh.rect(U(x) - 0.02, z2, U(x) + 0.02, z2 + 1.0, "SCHODY", 25)
     # střecha v rovině řezu
@@ -663,9 +673,10 @@ def section(sh):
     sh.hatch_poly(rf, "REZ_VYPLN", "ANSI31", 40); sh.outline_poly(rf, "REZ", 35)
     # výškové kóty
     for z, s_ in ((-0.15, "-0,150 terén"), (0.0, "±0,000"), (z2, "+3,000"), (zt, "+6,000")):
-        sh.poly([(11.25, z), (11.4, z + 0.13), (11.1, z + 0.13)], "KOTY", True, 18)
+        x = 12.3 if z < 0 else 11.25
+        sh.poly([(x, z), (x + 0.15, z + 0.13), (x - 0.15, z + 0.13)], "KOTY", True, 18)
         sh.line((11.0, z), (12.6, z), "KOTY", 13)
-        sh.text(s_, 11.45, (z - 0.30) if z < -0.1 else (z + 0.07), 110, "KOTY", TA.BOTTOM_LEFT)
+        sh.text(s_, 11.45, (z - 0.33) if z < -0.1 else (z + 0.07), 110, "KOTY", TA.BOTTOM_LEFT)
     sh.dim((0, -1.7), (0.2, -1.05), (3.6, -1.05), 0)
     sh.dim((0, -1.7), (3.6, -1.05), (7.2, -1.05), 0)
     sh.dim((0, -1.7), (7.2, -1.05), (10.8, -1.05), 0)
@@ -674,56 +685,70 @@ def section(sh):
     for zb in (0.0, z2):
         win_front(sh, 1.3, 2.7, zb)
         rad_front(sh, 1.3, 2.5, zb, 6 if zb == 0 else 9)
-        rad_front(sh, 5.5, 6.3, zb, 5 if zb == 0 else 8)
-    r_ = lambda u0_, z0_, u1_, z1_, lay="DVERE", lw_=25: sh.rect(u0_, z0_, u1_, z1_, lay, lw_)
-    r_(U(5.3), 0.0, U(4.3), 2.1); sh.text("vstupní dveře", (U(5.3) + U(4.3)) / 2, 1.05, 80, "DVERE", rot=90)
+        rad_front(sh, 5.5, 6.3, zb, 5 if zb == 0 else 8, du=-0.95)
+    door = LineString([(U(5.3), 0), (U(5.3), 2.1), (U(4.3), 2.1), (U(4.3), 0)]).difference(unary_union(cut_st))
+    for g in getattr(door, "geoms", [door]):
+        sh.poly(list(g.coords), "DVERE", False, 25)
+    sh.text("vstupní dveře", (U(5.3) + U(4.3)) / 2, 0.45, 80, "DVERE")
     win_front(sh, 4.3, 5.3, z2)
-    # --- technická místnost 1.04: kotel, odkouření, armatury, rozdělovač (výšky: přívod 1,35; zpátečka 1,05; plyn 1,52)
-    zb0, zb1, zT1, zT2, zG, zR = 1.60, 2.30, 1.35, 1.05, 1.52, 1.20
-    sh.hatch_poly(box(0.4, zb0, 0.7, zb1), "REZ_VYPLN", "ANSI37", 25)
-    sh.rect(0.4, zb0, 0.7, zb1, "ARMATURY", 50)
-    sh.text("KOTEL", 0.55, (zb0 + zb1) / 2, 60, "ARMATURY", rot=90)
-    for z in (1.85, 1.95):
-        sh.line((-0.2, z), (0.4, z), "ARMATURY", 35)
-    sh.line((-0.2, 1.83), (-0.2, 1.97), "ARMATURY", 35)
-    callout(sh, "KOTEL", -0.15, 2.25, TA.MIDDLE_RIGHT, lead=[(0.45, 2.2), (-0.1, 2.2)],
+    # --- technická místnost 1.04: polohy u = 11 − x shodné s půdorysem 1.NP
+    A_, G_ = "ARMATURY", "ARMATURY_PLYN"
+    sh.hatch_poly(box(0.4, ZK, 0.7, ZK + 0.7), "REZ_VYPLN", "ANSI37", 25)
+    sh.rect(0.4, ZK, 0.7, ZK + 0.7, A_, 50)
+    zk = ZK + 0.7
+    for o in (0.05, 0.03):                                                          # koaxiální odkouření 60/100: z vrchu kotle, kolenem ven
+        sh.poly([(0.55 - o, zk), (0.55 - o, ZF - o), (-0.15, ZF - o), (-0.15, ZF + o), (0.55 + o, ZF + o), (0.55 + o, zk)], A_, False)
+    sh.text("odkouření 60/100", -0.25, ZF, 70, "SANITA", TA.MIDDLE_RIGHT)
+    callout(sh, "KOTEL", -0.2, 2.02, TA.MIDDLE_RIGHT, lead=[(0.46, 1.75), (-0.15, 1.92)],
             lines=("Kondenzační plynový kotel", "VAILLANT, do 24 kW", "400×300×700"))
-    sh.text("odkouření 60/100", -0.3, 1.9, 70, "SANITA", TA.MIDDLE_RIGHT)
-    sh.poly([(0.58, zb0), (0.58, zT1), (2.7, zT1)], "TOPENI_PRIVOD", False)
-    sh.poly([(0.50, zb0), (0.50, zT2), (2.7, zT2)], "TOPENI_ZPATECKA", False)
-    sh.poly([(0.66, zb0), (0.66, zG), (1.9, zG), (1.9, 2.45)], "PLYN", False)
-    sh.insert("KK", 1.25, zG, "ARMATURY_PLYN")
-    for u_, nm in ((1.00, "KK"), (1.35, "CERP"), (1.70, "PV"), (2.00, "ODV"), (2.50, "KK")):
-        sh.insert(nm, u_, zT1, "ARMATURY")
-    for u_, nm in ((1.00, "KK"), (1.35, "FILTR"), (2.00, "VYP"), (2.50, "KK")):
-        sh.insert(nm, u_, zT2, "ARMATURY")
-    for u_, txt in ((1.00, "KK DN 20 – kotel"), (1.35, "čerpadlo DN 25"), (1.70, "poj. ventil 2,5 bar"),
-                    (2.00, "odvzdušnění DN 8"), (2.50, "KK DN 20")):
-        sh.line((u_, zT1 + 0.06), (u_, zG - 0.05), "ARMATURY", 9)
-        sh.text(txt, u_, 1.62, 70, "ARMATURY", TA.MIDDLE_LEFT, 90)
-    for u_, txt in ((1.00, "KK DN 20"), (1.35, "filtr DN 25"), (2.00, "vyp. DN 15"), (2.50, "KK DN 20")):
-        sh.line((u_, zT2 - 0.06), (u_, zT2 - 0.10), "ARMATURY", 9)
-        sh.text(txt, u_, zT2 - 0.12, 70, "ARMATURY", TA.MIDDLE_RIGHT, 90)
-    sh.insert("EN", 2.25, 0.62, "ARMATURY")
-    sh.line((2.25, 0.74), (2.25, zT2), "TOPENI_ZPATECKA")
-    sh.text("expanzní nádoba 18 l", 2.25, 0.34, 70, "ARMATURY")
-    sh.insert("ROZD", 3.0, zR, "ARMATURY", sx=0.6)
-    sh.line((2.7, zT1), (2.7, zR + 0.05), "TOPENI_PRIVOD"); sh.line((2.7, zT2), (2.7, zR - 0.05), "TOPENI_ZPATECKA")
-    sh.text("rozdělovač", 3.0, 0.92, 70, "ARMATURY")
-    sh.text("4 okruhy DN 25", 3.0, 0.82, 70, "ARMATURY")
-    for u_, txt, ztop in ((2.80, "okruh A", 1.85), (2.95, "okruh CB", 1.85), (3.10, "okruh C", 1.85), (3.25, None, 3.6)):
-        sh.line((u_ - 0.025, zR + 0.05), (u_ - 0.025, ztop), "TOPENI_PRIVOD")
-        sh.line((u_ + 0.025, zR + 0.05), (u_ + 0.025, ztop), "TOPENI_ZPATECKA")
-        sh.insert("KK", u_ - 0.025, 1.55, "ARMATURY", rot=90); sh.insert("KK", u_ + 0.025, 1.55, "ARMATURY", rot=90)
-        if txt: sh.text(txt, u_, 1.92, 70, "ARMATURY", TA.MIDDLE_LEFT, 90)
-    sh.text("stoupačka S1 – 2.NP", 3.40, 3.10, 70, "ARMATURY", TA.MIDDLE_LEFT, 90)
-    for txt, u_, z in (("1.04 technická místnost", 0.5, 0.16), ("1.01 hala se schodištěm", 4.0, 2.55),
+    # plyn: zemní HDPE od pilíře -> přechodka -> ocel po fasádě -> uzávěr -> zeď -> svisle do kotle; odbočka ke sporáku
+    ug = {k: U(v) for k, v in XG.items()}
+    gas_pipe(sh, [(U(11.9), -0.95), (ug["PRECHOD"], -0.95)], "GAS_PE_LINE")
+    sh.circle((U(11.9), -0.95), 0.03, "PLYN").dxf.linetype = "CONTINUOUS"
+    sh.insert("PRECHOD", ug["PRECHOD"], -0.95, G_)
+    gas_pipe(sh, [(ug["PRECHOD"], -0.95), (-0.5, -0.95), (-0.5, ZG), (ug["KOTEL"], ZG), (ug["KOTEL"], ZK)])
+    gas_pipe(sh, [(ug["KOTEL"], ZG), (ug["SPORAK"], ZG)])
+    sh.circle((ug["SPORAK"], ZG), 0.03, "PLYN").dxf.linetype = "CONTINUOUS"
+    sh.insert("KK", ug["KK"], ZG, G_)
+    sh.insert("KK", ug["KOTEL"], 0.80, G_, rot=270, sx=0.8, sy=0.8)
+    for z in (ZG - 0.05, ZG + 0.05):
+        sh.line((-0.03, z), (0.43, z), "PLYN", 13, "CONTINUOUS")
+    for t, u_, z, al in (("HDPE 25 od pilíře HUP", -1.72, -1.13, TA.MIDDLE_LEFT), ("přechodka PE/ocel", -0.62, -0.78, TA.MIDDLE_RIGHT),
+                         ("ocel DN 25", -0.58, 0.12, TA.MIDDLE_RIGHT), ("KK 25 – uzávěr", -0.1, 0.72, TA.MIDDLE_RIGHT),
+                         ("před vstupem", -0.1, 0.62, TA.MIDDLE_RIGHT), ("KK 15", 0.54, 0.80, TA.MIDDLE_LEFT),
+                         ("ke sporáku", 0.46, 0.34, TA.MIDDLE_LEFT)):
+        sh.text(t, u_, z, 70, "PLYN", al)
+    # topení kotel – rozdělovač / sběrač
+    uR, uL = U(8.15), U(8.95)                                                       # konce rozdělovače
+    sh.poly([(U(XK["S"]), ZK), (U(XK["S"]), ZS), (uL, ZS)], "TOPENI_PRIVOD")
+    sh.poly([(U(XK["R"]), ZK), (U(XK["R"]), ZR), (uL, ZR)], "TOPENI_ZPATECKA")
+    sh.insert("ROZD", (uL + uR) / 2, ZS, A_); sh.insert("SBER", (uL + uR) / 2, ZR, A_)
+    ua = {k: U(v) for k, v in XA.items()}
+    for nm, k, txt in (("PV", "PV", "poj. ventil 2,5 bar"), ("KK", "KK1", "KK DN 25"), ("CERP", "CERP", "čerpadlo DN 25"), ("KK", "KK2", "KK DN 25")):
+        sh.insert(nm, ua[k], ZS, A_)
+        sh.text(txt, ua[k], ZS + 0.20, 70, A_, TA.MIDDLE_LEFT, 90)
+    for nm, k, txt in (("VYP", "PV", "vyp."), ("KK", "KK1", "KK DN 25"), ("FILTR", "CERP", "filtr DN 25"), ("KK", "KK2", "KK DN 25")):
+        sh.insert(nm, ua[k], ZR, A_, rot=180 if nm == "KK" else 0)
+        sh.text(txt, ua[k], ZR - (0.15 if nm != "FILTR" else 0.08), 70, A_, TA.MIDDLE_RIGHT, 90)
+    sh.line((ua["EN"], ZR), (ua["EN"], ZR - 0.20), "TOPENI_ZPATECKA", None, "CONTINUOUS")
+    sh.insert("EN", ua["EN"], ZR - 0.325, A_)
+    sh.text("exp. nádoba 18 l", ua["EN"], 0.32, 70, A_, TA.MIDDLE_LEFT)
+    sh.insert("ODV", U(8.88), ZS + 0.04, A_); sh.text("odvzdušnění", U(8.88), ZS + 0.20, 70, A_, TA.MIDDLE_LEFT, 90)
+    for k, sg in (("A", 1), ("B", 1), ("C", -1)):                                   # okruhy dolů do podlahy (A, B k severu, C k jihu)
+        us, ur = U(XO[k]) + sg * D, U(XO[k]) - sg * D
+        sh.line((us, ZS), (us, 0), "TOPENI_PRIVOD"); sh.line((ur, ZR), (ur, 0), "TOPENI_ZPATECKA")
+        sh.insert("KK", us, 1.15, A_, rot=-90 * sg, sx=0.7, sy=0.7); sh.insert("KK", ur, 0.85, A_, rot=90 * sg, sx=0.7, sy=0.7)
+        sh.text(f"okruh {k}", U(XO[k]) + 0.115, 0.40, 70, A_, rot=90)
+    for (x, _), z, lay in zip(S1, (ZS, ZR), ("TOPENI_PRIVOD", "TOPENI_ZPATECKA")):    # stoupačka S1 do podlahy 2.NP
+        sh.poly([(uR, z), (U(x), z), (U(x), z2)], lay)
+        sh.insert("KK", U(8.04), z, A_, sx=0.7, sy=0.7)
+    sh.text("stoupačka S1 do 2.NP", U(S1[0][0]) - 0.08, 2.1, 70, A_, rot=90)
+    for txt, u_, z in (("1.04 tech. místnost", 0.5, 0.16), ("1.01 hala", 4.0, 2.55),
                        ("1.02 ložnice 4", 7.6, 2.55), ("2.04 šatna", 0.5, 5.55),
                        ("2.01 chodba", 4.0, 5.55), ("2.02 dětský pokoj 1", 7.6, 5.55)):
         sh.text(txt, u_, z, 100, "POPIS", TA.MIDDLE_LEFT)
     sh.text("podkroví (neobytné, nevyužité)", 5.5, 7.0, 110, "POPIS")
-    sh.text("základové pasy 600 mm, hloubka 1,05 m – bez podsklepení", 5.5, -1.3, 100, "POPIS")
-    sh.text("zdivo obvodové 400, nosné 250, příčky 150 mm; pohled k jihu", 5.5, -2.6, 100, "POPIS")
+    sh.text("zdivo obvodové 400, nosné 250, příčky 150 mm; základové pasy š. 600/500 mm, hloubka 1,05 m, bez podsklepení; pohled k jihu", 5.5, -2.6, 100, "POPIS")
 
 
 # ---------------------------------------------------------------- list A1 (papírový prostor, mm)
@@ -732,6 +757,7 @@ class Paper:
         self.l = lay
 
     def line(self, a, b, layer="LEGENDA", lw=None, lt=None):
+        lt = lt or ("DASHED_MM" if layer == "TOPENI_ZPATECKA" else None)
         at = {"layer": layer, "linetype": lt or "CONTINUOUS"}     # papírový prostor: bez značek v čáře
         if lw: at["lineweight"] = lw
         if lt: at["ltscale"] = 1 / 50                            # vzorek čáry vypadá jako ve výřezu 1:50
@@ -757,26 +783,27 @@ class Paper:
         self.l.add_circle(c, r, dxfattribs={"layer": layer})
 
 
-ARM_INFO = [  # (blok, vrstva vložení, popis, DN / poznámka, měřítko symbolu, šířka X)
-    ("PRECHOD", "ARMATURY_PLYN", "Přechodka PE / ocel (HDPE 25 / ocel)", "DN 25", 1 / 20, None),
-    ("FILTR", "ARMATURY_PLYN", "Filtr plynu v pilíři", "DN 32", 1 / 20, None),
-    ("REGPLYN", "ARMATURY_PLYN", "Regulátor tlaku plynu", "DN 25", 1 / 20, None),
-    ("PLYNOMER", "ARMATURY_PLYN", "Plynoměr G4", "G4", 1 / 50, None),
-    ("KK", "ARMATURY_PLYN", "Kulový kohout plynu (KK 32, KK 25 = HUP, spotřebiče)", "DN 15–32", 1 / 20, None),
-    ("FLEX", "ARMATURY_PLYN", "Flexibilní plynová hadice ke sporáku", "DN 15", 1 / 35, None),
-    ("SPORAK", "SANITA", "Plynový sporák (vařič) – spotřebič", "4 hořáky", 1 / 100, None),
-    ("KOTEL", "ARMATURY", "Kondenzační plynový kotel (nástěnný, odkouření 60/100)", "do 24 kW", 1 / 110, None),
-    ("ROZD", "ARMATURY", "Rozdělovač / sběrač topení (2 okruhy + stoupačka)", "DN 25", 1 / 20, 0.35),
-    ("CERP", "ARMATURY", "Oběhové čerpadlo", "DN 25", 1 / 20, None),
-    ("FILTR", "ARMATURY", "Filtr (lapač nečistot) na zpátečce", "DN 25", 1 / 20, None),
-    ("PV", "ARMATURY", "Pojistný ventil 2,5 bar", "DN 15", 1 / 20, None),
-    ("EN", "ARMATURY", "Expanzní nádoba", "18 l", 1 / 50, None),
-    ("KK", "ARMATURY", "Kulový kohout topení (uzávěr okruhu / stoupačky)", "DN 20 / 15", 1 / 20, None),
-    ("TRV", "ARMATURY", "Radiátorový ventil s termostatickou hlavicí", "DN 15", 1 / 20, None),
-    ("REG", "ARMATURY", "Regulační šroubení radiátoru (zpátečka)", "DN 15", 1 / 20, None),
-    ("ODV", "ARMATURY", "Odvzdušňovací ventil", "DN 8", 1 / 20, None),
-    ("VYP", "ARMATURY", "Vypouštěcí kohout", "DN 15", 1 / 20, None),
-    ("RAD", "RADIATORY", "Deskový radiátor AIRFEL VK 22-300-L", "typ 22", 1 / 20, 0.35),
+ARM_INFO = [  # (blok, vrstva vložení, popis, DN / poznámka)
+    ("PRECHOD", "ARMATURY_PLYN", "Přechodka PE / ocel (HDPE 25 / ocel)", "DN 25"),
+    ("FILTR", "ARMATURY_PLYN", "Filtr plynu v pilíři", "DN 32"),
+    ("REGPLYN", "ARMATURY_PLYN", "Regulátor tlaku plynu", "DN 25"),
+    ("PLYNOMER", "ARMATURY_PLYN", "Plynoměr G4", "G4"),
+    ("KK", "ARMATURY_PLYN", "Kulový kohout plynu (KK 32 = HUP, KK 25, před spotřebiči)", "DN 15–32"),
+    ("FLEX", "ARMATURY_PLYN", "Flexibilní plynová hadice ke sporáku", "DN 15"),
+    ("SPORAK", "SANITA", "Plynový sporák (vařič) – spotřebič", "4 hořáky"),
+    ("KOTEL", "ARMATURY", "Kondenzační plynový kotel (nástěnný, odkouření 60/100)", "do 24 kW"),
+    ("ROZD", "ARMATURY", "Rozdělovač topení (přívod: okruhy A, B, C + stoupačka)", "DN 25"),
+    ("SBER", "ARMATURY", "Sběrač topení (zpátečka)", "DN 25"),
+    ("CERP", "ARMATURY", "Oběhové čerpadlo", "DN 25"),
+    ("FILTR", "ARMATURY", "Filtr (lapač nečistot) na zpátečce", "DN 25"),
+    ("PV", "ARMATURY", "Pojistný ventil 2,5 bar", "DN 15"),
+    ("EN", "ARMATURY", "Expanzní nádoba", "18 l"),
+    ("KK", "ARMATURY", "Kulový kohout topení (kotel, okruhy, stoupačka)", "DN 25 / 20"),
+    ("TRV", "ARMATURY", "Radiátorový ventil s termostatickou hlavicí", "DN 15"),
+    ("REG", "ARMATURY", "Regulační šroubení radiátoru (zpátečka)", "DN 15"),
+    ("ODV", "ARMATURY", "Odvzdušňovací ventil (OT + rozdělovač)", "DN 8"),
+    ("VYP", "ARMATURY", "Vypouštěcí kohout", "DN 15"),
+    ("RAD", "RADIATORY", "Deskový radiátor AIRFEL VK 22-300-L", "typ 22"),
 ]
 
 
@@ -838,12 +865,12 @@ def armatury_table(P, x0, ytop, w, counts):
         P.text(h, cols[i] + 1.2, y - 3, 2.2)
     y -= 6
     start = y
-    rows = []
-    for blk, lay, popis, dn, s, sx in ARM_INFO:
+    for blk, lay, popis, dn in ARM_INFO:
         n = counts.get((blk, lay), 0)
-        rows.append((blk, lay, popis, dn, s, sx, n))
+        bb = bbox.extents(P.l.doc.blocks.get(blk))                  # značka se vejde do řádku a je vystředěná
+        s = min(1 / 20, 5.0 / bb.size.y, 21.0 / bb.size.x)
         P.rect(cols[0], y - rh, cols[-1], y, lw=9)
-        P.block(blk, x0 + 12, y - rh / 2 - (0.0 if blk not in ("KOTEL", "SPORAK", "HUP", "PLYNOMER") else 0.0), lay, s=s, sx=sx)
+        P.block(blk, x0 + 12 - bb.center.x * s, y - rh / 2 - bb.center.y * s, lay, s=s)
         P.text(popis, cols[1] + 1.2, y - rh / 2, 1.95)
         P.text(dn, cols[2] + 1.0, y - rh / 2, 1.9)
         P.text(str(n), cols[3] + 6, y - rh / 2, 2.4, TA.MIDDLE_CENTER)
@@ -873,9 +900,10 @@ def notes_block(P, x0, ytop):
         "2) Zdivo: obvodové 400 mm, vnitřní nosné 250 mm, příčky 150 mm; stropy 280 mm. Bez podsklepení.",
         "3) Schodiště dvouramenné: 18 stupňů 167/280 mm, šířka ramene 1,00 m (otvor ve stropě 2,10 × 3,24 m).",
         "4) Vodovod a kanalizace nejsou řešeny (dle zadání); sanitární předměty jsou jen symboly.",
-        "5) Plyn: přípojka z ulice na východní straně, HUP v pilíři, plynoměr G4, kotel + sporák.",
+        "5) Plyn: přípojka z ulice na východní straně, HUP v pilíři, uzávěr před vstupem do domu, KK před kotlem i sporákem.",
         "    Potrubí a revize dle TPG 704 01 a ČSN EN 1775 – navrhuje a reviduje oprávněná osoba.",
-        "6) Topení: dvoutrubkový systém, radiátory s TRV; stoupačka S1 vede z technické místnosti do šatny.",
+        "6) Topení: dvoutrubkový systém, radiátory s TRV; rozvody PEX v podlaze (S1 26×3, okruhy 20×2, přípojky OT 16×2 – dle skici, ověřit výpočtem).",
+        "    Pojistný ventil a expanzní nádoba jsou napojeny mezi kotlem a prvním uzávěrem (nesmí jít uzavřít).",
         "7) Zjednodušená studie. Statiku (nosné zdi, průvlak nad TM/šatnou) a TZB ověří projektant.",
         "8) Potrubí je značeno typem čáry: plyn — GAS —, zemní HDPE — GAS PE —; topení: přívod plná čára, zpátečka čárkovaná.",
         "9) Zařizovací předměty a OT jsou popsány přímo ve výkrese (název, výrobce, š×h×v v mm); výrobci jsou návrh.",
@@ -894,7 +922,7 @@ def title_block(P, x0, y0, x1, y1):
             ("Stupeň", "Zjednodušený stavební výkres (studie)"),
             ("Měřítko", "1 : 50   (schéma bez měřítka)"),
             ("Formát", "A1 (841 × 594), tisk 100 %"),
-            ("Datum", "30. 11. 2026"),
+            ("Datum", "25. 12. 2026"),
             ("Výkres č.", "01")]
     h = (y1 - y0) / len(rows)
     for i, (k, v) in enumerate(rows):
@@ -918,72 +946,77 @@ def schema(P, x0, y0, x1, y1, rad_counts):
     P.line((gx, y1 - 19), (gx, yy["T"]), "PLYN", 50)
     P.rect(gx - 13, yp[-1] - 7, gx + 13, yp[0] + 7, "PLYN", 35)
     P.text("z ulice (STL)", gx + 3, y1 - 19, 2.0, TA.MIDDLE_LEFT, "PLYN")
-    P.text("pilíř 1500×400×600", gx - 16, yp[0] + 3, 2.0, TA.MIDDLE_RIGHT)
+    P.text("HUP – pilíř 1500×400×600", gx - 16, yp[0] + 3, 2.0, TA.MIDDLE_RIGHT)
     P.text("na hranici pozemku", gx - 16, yp[0] - 1, 2.0, TA.MIDDLE_RIGHT)
-    for y_, blk, sc, txt in ((yp[0], "KK", 1 / 14, "KK 32"), (yp[1], "FILTR", 1 / 14, "filtr plynu"),
+    for y_, blk, sc, txt in ((yp[0], "KK", 1 / 14, "KK 32 (HUP)"), (yp[1], "FILTR", 1 / 14, "filtr plynu"),
                              (yp[2], "REGPLYN", 1 / 14, "regulátor tlaku plynu"), (yp[3], "PLYNOMER", 1 / 25, "plynoměr G4"),
-                             (yp[4], "KK", 1 / 14, "KK 25 = HUP")):
+                             (yp[4], "KK", 1 / 14, "KK 25")):
         P.block(blk, gx, y_, "ARMATURY_PLYN", s=sc, rot=90 if blk in ("KK", "FILTR") else 0)
         P.text(txt, gx + 17, y_, 2.1)
-    P.block("PRECHOD", gx, y1 - 95, "ARMATURY_PLYN", s=1 / 14)
+    P.block("PRECHOD", gx, y1 - 95, "ARMATURY_PLYN", s=1 / 14, rot=90)
+    P.block("KK", gx, y1 - 105, "ARMATURY_PLYN", s=1 / 14, rot=90)
+    P.text("KK 25 před vstupem do domu", gx + 7, y1 - 105, 2.0)
     P.text("přechodka PE/ocel", gx + 7, y1 - 95, 2.0)
-    P.text("HDPE 25 (zemní)", gx - 4, y1 - 89, 2.0, TA.MIDDLE_RIGHT, "PLYN")
-    P.text("ocel DN 25", gx - 4, y1 - 103, 2.0, TA.MIDDLE_RIGHT, "PLYN")
+    P.text("HDPE 25 (zemní)", gx - 14, y1 - 91, 2.0, TA.MIDDLE_RIGHT, "PLYN")
+    P.text("ocel DN 25", gx - 7, y1 - 102, 2.0, TA.MIDDLE_RIGHT, "PLYN")
     bl, br = gx - 26, gx + 26
     P.line((bl, yy["T"]), (br, yy["T"]), "PLYN", 50)
     P.circle((gx, yy["T"]), 0.9, "PLYN")
     P.line((bl, yy["T"]), (bl, yy["SP"] + 6), "PLYN", 50)
-    P.line((br, yy["T"]), (br, y1 - 167), "PLYN", 50)
+    kx, kb = br + 16, y1 - 172                                     # kotel: plyn zespodu, odkouření z vrchu ven
+    P.poly([(br, yy["T"]), (br, kb - 9), (kx - 4, kb - 9), (kx - 4, kb)], "PLYN", False, 50)
+    P.rect(kx - 8, kb, kx + 8, kb + 24, "ARMATURY", 35); P.text("KOTEL", kx, kb + 12, 2.4, TA.MIDDLE_CENTER, "ARMATURY")
+    P.poly([(kx - 1.5, kb + 24), (kx - 1.5, kb + 31.5), (kx + 20, kb + 31.5)], "ARMATURY")
+    P.poly([(kx + 1.5, kb + 24), (kx + 1.5, kb + 28.5), (kx + 20, kb + 28.5), (kx + 20, kb + 31.5)], "ARMATURY")
+    P.line((kx, kb), (kx, kb - 6), "TOPENI_PRIVOD", 35); P.line((kx + 4, kb), (kx + 4, kb - 6), "TOPENI_ZPATECKA", 35)
+    P.text("topení (viz vpravo)", kx + 6, kb - 5, 1.9)
     P.block("KK", bl, yy["KK"], "ARMATURY_PLYN", s=1 / 14, rot=90)
     P.block("FLEX", bl, yy["FLX"], "ARMATURY_PLYN", s=1 / 14, rot=90)
-    P.block("SPORAK", bl, yy["SP"], "SANITA", s=1 / 33, rot=0)
+    P.block("SPORAK", bl, yy["SP"] - 12.5, "SANITA", s=1 / 33, rot=0)
     P.text("KK", bl - 6, yy["KK"], 1.9, TA.MIDDLE_RIGHT)
     P.text("flexi", bl - 6, yy["FLX"], 1.9, TA.MIDDLE_RIGHT)
-    P.text("plynový vařič", bl, yy["SP"] - 11, 2.1, TA.MIDDLE_CENTER)
+    P.text("plynový sporák", bl, yy["SP"] - 16, 2.1, TA.MIDDLE_CENTER)
     P.text("DN 15", bl + 3, (yy["T"] + yy["KK"]) / 2, 2.0, TA.MIDDLE_LEFT, "PLYN")
     P.block("KK", br, yy["KK"], "ARMATURY_PLYN", s=1 / 14, rot=90)
     P.text("KK", br + 5, yy["KK"], 1.9)
-    P.block("KOTEL", br, y1 - 170, "ARMATURY", s=1 / 33, rot=0)
-    P.text("kondenzační kotel", br, y1 - 185, 2.1, TA.MIDDLE_CENTER)
-    P.text("odkouření 60/100 skrz zeď", br, y1 - 189, 1.9, TA.MIDDLE_CENTER)
+    P.text("kondenzační kotel", kx + 4, kb - 13, 2.1, TA.MIDDLE_CENTER)
+    P.text("odkouření 60/100 skrz zeď", kx + 4, kb + 35, 1.9, TA.MIDDLE_CENTER)
     P.text("DN 15", br - 3, (yy["T"] + yy["KK"]) / 2, 2.0, TA.MIDDLE_RIGHT, "PLYN")
     # ---------- TOPENÍ
     hx = x0 + 218
     P.text("TOPENÍ", x0 + 150, y1 - 13, 3.0)
-    ky = y0 + 22
-    P.block("KOTEL", hx, ky, "ARMATURY", s=1 / 33)
-    sup, ret = hx - 6, hx + 6
-    rz_y = y0 + 112
-    P.line((sup, ky + 9), (sup, rz_y), "TOPENI_PRIVOD", 35)
-    P.line((ret, ky + 9), (ret, rz_y), "TOPENI_ZPATECKA", 35)
-    rows = ((ky + 20, "KK", "KK", "kulové kohouty"), (ky + 36, "CERP", "FILTR", "čerpadlo / filtr"),
-            (ky + 52, "PV", "VYP", "pojistný ventil / vypouštění"), (ky + 68, "ODV", "KK", "odvzdušnění / kohout"))
-    for yv, nmS, nmR, lab in rows:
-        P.block(nmS, sup, yv, "ARMATURY", s=1 / 14, rot=90 if nmS == "KK" else 0)
-        P.block(nmR, ret, yv, "ARMATURY", s=1 / 14, rot=90 if nmR == "KK" else 0)
-        P.text(lab, ret + 8, yv, 1.9)
-    P.line((sup, ky + 44), (sup - 16, ky + 44), "TOPENI_PRIVOD", 35)
-    P.block("EN", sup - 22, ky + 44, "ARMATURY", s=1 / 33)
-    P.text("expanzní nádoba", sup - 22, ky + 55, 1.9, TA.MIDDLE_CENTER)
-    P.block("ROZD", hx, rz_y + 1, "ARMATURY", s=1 / 14, sx=1.5)
-    P.text("rozdělovač / sběrač", hx, rz_y - 7, 2.1, TA.MIDDLE_CENTER)
-    P.text("kotel + zdroj tepla", hx + 22, ky, 2.1, TA.MIDDLE_LEFT)
-    circuits = [(hx - 42, ["okruh A", "kuchyň, jídelna,", "obývací pokoj", "4 radiátory"]),
-                (hx, ["okruh C", "hala, ložnice 4,", "koupelna 1", "3 radiátory"]),
-                (hx + 42, ["stoupačka S1", "do 2.NP (dětské", "pokoje, ložnice,", f"koupelna 2): {rad_counts.get(2, 7)} rad."])]
+    ky = y0 + 16
+    P.rect(hx - 14, ky, hx + 14, ky + 14, "ARMATURY", 35); P.text("KOTEL", hx, ky + 7, 2.6, TA.MIDDLE_CENTER, "ARMATURY")
+    sup, ret, zs, zr = hx - 9, hx + 9, y0 + 112, y0 + 122             # zs = rozdělovač (přívod), zr = sběrač (zpátečka)
+    P.line((sup, ky + 14), (sup, zs - 2.5), "TOPENI_PRIVOD", 35)
+    P.line((ret, ky + 14), (ret, zs - 2.5), "TOPENI_ZPATECKA", 35); P.line((ret, zs + 2.5), (ret, zr - 2.5), "TOPENI_ZPATECKA", 35)
+    for t, y_ in (("ROZDĚLOVAČ", zs), ("SBĚRAČ", zr)):
+        P.rect(hx - 65, y_ - 2.5, hx + 65, y_ + 2.5, "ARMATURY", 25); P.text(t, hx + 1, y_, 2.6, TA.MIDDLE_CENTER, "ARMATURY")
+    P.block("PV", sup, ky + 24, "ARMATURY", s=1 / 14, rot=90); P.text("pojistný ventil 2,5 bar", sup - 14, ky + 24, 1.9, TA.MIDDLE_RIGHT)
+    P.line((ret, ky + 24), (ret + 10, ky + 24), "TOPENI_ZPATECKA", 35)
+    P.block("EN", ret + 14, ky + 24, "ARMATURY", s=1 / 30); P.text("expanzní nádoba 18 l", ret + 20, ky + 24, 1.9)
+    P.block("VYP", ret, ky + 35, "ARMATURY", s=1 / 14, rot=90); P.text("vypouštění", ret + 11, ky + 35, 1.9)
+    for y_, nmS, nmR, tS, tR in ((ky + 47, "KK", "KK", "KK DN 25", "KK DN 25"), (ky + 62, "CERP", "FILTR", "čerpadlo", "filtr"),
+                                 (ky + 77, "KK", "KK", "KK DN 25", "KK DN 25")):
+        P.block(nmS, sup, y_, "ARMATURY", s=1 / 14, rot=90); P.block(nmR, ret, y_, "ARMATURY", s=1 / 14, rot=270)
+        P.text(tS, sup - 9, y_, 1.9, TA.MIDDLE_RIGHT); P.text(tR, ret + 9, y_, 1.9)
+    P.block("ODV", hx - 65, zs, "ARMATURY", s=1 / 16, rot=90); P.text("odvzdušnění", hx - 65, zs - 5, 1.9, TA.MIDDLE_CENTER)
     top = y0 + 150
-    for cx, txt in circuits:
-        P.line((cx - 2.0, rz_y + 3), (cx - 2.0, top), "TOPENI_PRIVOD", 35)
-        P.line((cx + 2.0, rz_y + 3), (cx + 2.0, top), "TOPENI_ZPATECKA", 35)
-        P.block("KK", cx - 2.0, rz_y + 10, "ARMATURY", s=1 / 20, rot=90)
-        P.block("KK", cx + 2.0, rz_y + 10, "ARMATURY", s=1 / 20, rot=90)
-        P.block("RAD", cx, top + 4, "RADIATORY", s=1 / 20, sx=0.5, rot=0)
-        P.block("TRV", cx - 2.0, top - 5, "ARMATURY", s=1 / 20, rot=90)
-        P.block("REG", cx + 2.0, top - 5, "ARMATURY", s=1 / 20, rot=90)
+    for cx, txt in ((hx - 48, ["okruh A", "kuchyň, jídelna,", "obývací pokoj", "4 radiátory"]),
+                    (hx - 15.5, ["okruh B", "hala, ložnice 4", "2 radiátory"]), (hx + 17.5, ["okruh C", "koupelna 1", "1 radiátor"]),
+                    (hx + 50, ["stoupačka S1", "do 2.NP", f"{rad_counts.get(2, 7)} radiátorů"])):
+        for dx, z_, lay, vn, rot in ((-5, zs, "TOPENI_PRIVOD", "TRV", 90), (5, zr, "TOPENI_ZPATECKA", "REG", 270)):
+            if z_ == zs:                                              # přívod prochází za sběračem
+                P.line((cx + dx, zs + 2.5), (cx + dx, zr - 2.5), lay, 35)
+            P.line((cx + dx, zr + 2.5), (cx + dx, top + 4), lay, 35)
+            P.block("KK", cx + dx, zr + 9, "ARMATURY", s=1 / 16, rot=rot)
+            P.block(vn, cx + dx, top - 5, "ARMATURY", s=1 / 16, rot=rot)
+        P.block("RAD", cx, top + 4, "RADIATORY", s=1 / 20, sx=0.45)
+        P.block("ODV", cx + 11, top + 8, "ARMATURY", s=1 / 26, rot=270)
         for i, t in enumerate(txt):
-            P.text(t, cx, top + 12 + (len(txt) - 1 - i) * 4.2, 2.0 if i else 2.3, TA.MIDDLE_CENTER)
+            P.text(t, cx, top + 15 + (len(txt) - 1 - i) * 4.2, 2.0 if i else 2.3, TA.MIDDLE_CENTER)
     P.text("každý radiátor: TRV s termostatickou hlavicí, regulační šroubení, odvzdušnění", x0 + 148, y0 + 8, 1.9)
-    P.text("dvoutrubková soustava: přívod červeně, zpátečka modře", x0 + 148, y0 + 4, 1.9)
+    P.text("dvoutrubková soustava: přívod červeně plně, zpátečka modře čárkovaně", x0 + 148, y0 + 4, 1.9)
     P.text("Rozvody plynu a topení vč. tlakových zkoušek a revizí zajišťuje oprávněná osoba.", x0 + 3, y0 + 4, 1.9)
 
 
@@ -998,13 +1031,12 @@ def main():
     shs = Sheet(doc, msp, 0, -30000)
     floor1(sh1)
     floor2(sh2)
+    counts = count_inserts(msp)                          # výpis jen z půdorysů, řez kreslí tytéž kusy podruhé
+    counts["KK", "ARMATURY_PLYN"] += 1                   # kohout na svislé trubce pod kotlem je vidět jen v řezu
     section(shs)
+    break_pipes(msp)
     data1 = [(rid, name, room_poly((rid, name, rect, thk), 1).area, mat) for rid, name, rect, thk, mat, pos in ROOMS_1]
     data2 = [(rid, name, room_poly((rid, name, rect, thk), 2).area, mat) for rid, name, rect, thk, mat, pos in ROOMS_2]
-
-    # nadpisy výkresů v modelu
-
-    counts = count_inserts(msp)
 
     # ---- list A1
     lay = doc.layouts.new("A1_Pudorysy")
@@ -1031,6 +1063,7 @@ def main():
     y = notes_block(P, rx, y - 3)
     title_block(P, rx, 14, rx + rw, 74)
 
+    break_pipes(lay)
     doc.layouts.delete("Layout1")
     doc.audit()
     out = os.path.join(OUT, "dum_rodinny.dxf")
